@@ -171,6 +171,8 @@ private:
 
     void CheckAbort(Txn *txn, LockRequestQueue &req_queue);
 
+    void ClearOutgoingWaitEdges(txn_id_t waiter);
+
 private:
     /** Lock table for lock requests. */
     std::unordered_map<RowId, LockRequestQueue> lock_table_{};
