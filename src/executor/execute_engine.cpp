@@ -10,12 +10,12 @@
 #include <fstream>
 
 #include "common/result_writer.h"
-#include "parser/minisql_lex.h"
-#include "parser/parser.h"
 #include "record/column.h"
 
 extern "C" {
 int yyparse(void);
+#include "parser/minisql_lex.h"
+#include "parser/parser.h"
 }
 
 #include "executor/executors/delete_executor.h"

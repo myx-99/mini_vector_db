@@ -32,7 +32,6 @@ void CatalogMeta::SerializeTo(char *buf) const {
 }
 
 CatalogMeta *CatalogMeta::DeserializeFrom(char *buf) {
-  char *p = buf;
   uint32_t magic_num = MACH_READ_UINT32(buf);
   buf += 4;
   ASSERT(magic_num == CATALOG_METADATA_MAGIC_NUM, "Failed to deserialize catalog meta.");
