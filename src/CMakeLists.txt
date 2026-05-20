@@ -7,6 +7,8 @@ FILE(GLOB_RECURSE MAIN_SOURCES ${PROJECT_SOURCE_DIR}/src/*/*.cpp
         ${PROJECT_SOURCE_DIR}/src/*/*.c
         ${PROJECT_SOURCE_DIR}/src/*/*/*.c
         )
+# Part6: recovery_manager.cpp may be missed if cmake was run before the file existed
+list(APPEND MAIN_SOURCES ${PROJECT_SOURCE_DIR}/src/recovery/recovery_manager.cpp)
 SET(PARSER_SOURCES
         ${PROJECT_SOURCE_DIR}/src/parser/minisql_lex.c
         ${PROJECT_SOURCE_DIR}/src/parser/minisql_yacc.c
