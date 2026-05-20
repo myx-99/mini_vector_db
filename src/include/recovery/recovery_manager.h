@@ -28,9 +28,6 @@ public:
 
     void UndoPhase();
 
-private:
-    void UndoTxn(txn_id_t txn_id, lsn_t start_lsn);
-
     // used for test only
     void AppendLogRec(LogRecPtr log_rec) { log_recs_.emplace(log_rec->lsn_, log_rec); }
 
@@ -38,6 +35,8 @@ private:
     inline KvDatabase &GetDatabase() { return data_; }
 
 private:
+    void UndoTxn(txn_id_t txn_id, lsn_t start_lsn);
+
     std::map<lsn_t, LogRecPtr> log_recs_{};
     lsn_t persist_lsn_{INVALID_LSN};
     ATT active_txns_{};
