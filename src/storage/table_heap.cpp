@@ -81,12 +81,6 @@ bool TableHeap::UpdateTuple(Row &row, const RowId &rid, Txn *txn) {
 
   Row old_row(rid);
   page->WLatch();
-  if (!page->GetTuple(&old_row, schema_, txn, lock_manager_)) {
-    page->WUnlatch();
-    buffer_pool_manager_->UnpinPage(rid.GetPageId(), false);
-    return false;
-  }
-
   if (page->UpdateTuple(row, &old_row, schema_, txn, lock_manager_, log_manager_)) {
     row.SetRowId(rid);
     page->WUnlatch();
