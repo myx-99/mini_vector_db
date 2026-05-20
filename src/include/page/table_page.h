@@ -31,6 +31,14 @@ class TablePage : public Page {
  public:
   void Init(page_id_t page_id, page_id_t prev_id, LogManager *log_mgr, Txn *txn);
 
+  /** Bonus: hint for first slot with size 0 to speed up insert. Stored in LSN field when unused. */
+  uint32_t GetFirstFreeSlot() const {
+    uint32_t slot = *reinterpret_cast<const uint32_t *>(GetData() + OFFSET_LSN);
+    return slot;
+  }
+
+  void SetFirstFreeSlot(uint32_t slot) { memcpy(GetData() + OFFSET_LSN, &slot, sizeof(uint32_t)); }
+
   page_id_t GetTablePageId() { return *reinterpret_cast<page_id_t *>(GetData()); }
 
   page_id_t GetPrevPageId() { return *reinterpret_cast<page_id_t *>(GetData() + OFFSET_PREV_PAGE_ID); }
@@ -104,6 +112,7 @@ class TablePage : public Page {
   static constexpr uint64_t DELETE_MASK = (1U << (8 * sizeof(uint32_t) - 1));
   static constexpr size_t SIZE_TABLE_PAGE_HEADER = 24;
   static constexpr size_t SIZE_TUPLE = 8;
+  static constexpr uint32_t INVALID_FIRST_FREE_SLOT = 0xFFFFFFFF;
   static constexpr size_t OFFSET_PREV_PAGE_ID = 8;
   static constexpr size_t OFFSET_NEXT_PAGE_ID = 12;
   static constexpr size_t OFFSET_FREE_SPACE = 16;

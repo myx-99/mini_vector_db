@@ -586,10 +586,24 @@ dberr_t ExecuteEngine::ExecuteTrxRollback(pSyntaxNode ast, ExecuteContext *conte
   return DB_FAILED;
 }
 
+namespace {
+
+bool IsBlankSqlStatement(const std::string &sql) {
+  for (char c : sql) {
+    if (c != ' ' && c != '\t' && c != '\n' && c != '\r' && c != '\f' && c != '\v' && c != ';') {
+      return false;
+    }
+  }
+  return true;
+}
+
+}  // namespace
+
 dberr_t ExecuteEngine::ExecuteExecfile(pSyntaxNode ast, ExecuteContext *context) {
 #ifdef ENABLE_EXECUTE_DEBUG
   LOG(INFO) << "ExecuteExecfile" << std::endl;
 #endif
+  (void)context;
   string file_path = ast->child_->val_;
   ifstream fin(file_path);
   if (!fin.is_open()) {
@@ -597,35 +611,24 @@ dberr_t ExecuteEngine::ExecuteExecfile(pSyntaxNode ast, ExecuteContext *context)
     return DB_FAILED;
   }
 
-  const int buf_size = 1024;
-  char cmd[buf_size];
-  char ch;
-  bool is_eof = false;
-  while (!is_eof) {
-    memset(cmd, 0, buf_size);
-    int i = 0;
-    fin.get(ch);
-    if (fin.eof()) {
-      break;
+  std::string cmd;
+  char ch = 0;
+  while (fin.get(ch)) {
+    if (ch == '\r') {
+      continue;
     }
-    while (ch != ';') {
-      cmd[i++] = ch;
-      fin.get(ch);
-      if (fin.eof()) {
-        is_eof = true;
-        break;
-      }
+    if (ch != ';') {
+      cmd.push_back(ch);
+      continue;
     }
-    if (i < buf_size) {
-      cmd[i] = ch;
-    }
-    if (!fin.eof()) {
-      fin.get(ch);
-    } else {
-      is_eof = true;
+    cmd.push_back(';');
+
+    if (IsBlankSqlStatement(cmd)) {
+      cmd.clear();
+      continue;
     }
 
-    YY_BUFFER_STATE bp = yy_scan_string(cmd);
+    YY_BUFFER_STATE bp = yy_scan_string(cmd.c_str());
     if (bp == nullptr) {
       return DB_FAILED;
     }
@@ -637,13 +640,11 @@ dberr_t ExecuteEngine::ExecuteExecfile(pSyntaxNode ast, ExecuteContext *context)
       printf("%s\n", MinisqlParserGetErrorMessage());
       MinisqlParserFinish();
       yy_delete_buffer(bp);
-      yylex_destroy();
       return DB_FAILED;
     }
     dberr_t result = Execute(MinisqlGetParserRootNode());
     MinisqlParserFinish();
     yy_delete_buffer(bp);
-    yylex_destroy();
     if (result != DB_SUCCESS && result != DB_QUIT) {
       cout << "SQL execute error in \"" << cmd << "\" !" << endl;
       return DB_FAILED;
@@ -651,6 +652,7 @@ dberr_t ExecuteEngine::ExecuteExecfile(pSyntaxNode ast, ExecuteContext *context)
     if (result == DB_QUIT) {
       break;
     }
+    cmd.clear();
   }
   cout << "Execute file \"" << file_path << "\" success!" << endl;
   return DB_SUCCESS;

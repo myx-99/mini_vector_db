@@ -1,13 +1,19 @@
 #include "page/table_page.h"
 
-// TODO: Update interface implementation if apply recovery
-
 void TablePage::Init(page_id_t page_id, page_id_t prev_id, LogManager *log_mgr, Txn *txn) {
   memcpy(GetData(), &page_id, sizeof(page_id));
+  SetFirstFreeSlot(INVALID_FIRST_FREE_SLOT);
   SetPrevPageId(prev_id);
   SetNextPageId(INVALID_PAGE_ID);
   SetFreeSpacePointer(PAGE_SIZE);
   SetTupleCount(0);
+}
+
+static void UpdateFirstFreeSlotHint(TablePage *page, uint32_t slot) {
+  uint32_t hint = page->GetFirstFreeSlot();
+  if (hint == TablePage::INVALID_FIRST_FREE_SLOT || slot < hint) {
+    page->SetFirstFreeSlot(slot);
+  }
 }
 
 bool TablePage::InsertTuple(Row &row, Schema *schema, Txn *txn, LockManager *lock_manager, LogManager *log_manager) {
@@ -16,13 +22,15 @@ bool TablePage::InsertTuple(Row &row, Schema *schema, Txn *txn, LockManager *loc
   if (GetFreeSpaceRemaining() < serialized_size + SIZE_TUPLE) {
     return false;
   }
-  // Try to find a free slot to reuse.
   uint32_t i;
-  for (i = 0; i < GetTupleCount(); i++) {
-    // If the slot is empty, i.e. its tuple has size 0,
-    if (GetTupleSize(i) == 0) {
-      // Then we break out of the loop at index i.
-      break;
+  uint32_t hint = GetFirstFreeSlot();
+  if (hint != INVALID_FIRST_FREE_SLOT && hint < GetTupleCount() && GetTupleSize(hint) == 0) {
+    i = hint;
+  } else {
+    for (i = 0; i < GetTupleCount(); i++) {
+      if (GetTupleSize(i) == 0) {
+        break;
+      }
     }
   }
   // Otherwise we claim available free space..
@@ -37,6 +45,12 @@ bool TablePage::InsertTuple(Row &row, Schema *schema, Txn *txn, LockManager *loc
   row.SetRowId(RowId(GetTablePageId(), i));
   if (i == GetTupleCount()) {
     SetTupleCount(GetTupleCount() + 1);
+  }
+  SetFirstFreeSlot(INVALID_FIRST_FREE_SLOT);
+  for (uint32_t s = 0; s < GetTupleCount(); s++) {
+    if (GetTupleSize(s) == 0) {
+      UpdateFirstFreeSlotHint(this, s);
+    }
   }
   return true;
 }
@@ -119,6 +133,7 @@ void TablePage::ApplyDelete(const RowId &rid, Txn *txn, LogManager *log_manager)
   SetFreeSpacePointer(free_space_pointer + tuple_size);
   SetTupleSize(slot_num, 0);
   SetTupleOffsetAtSlot(slot_num, 0);
+  UpdateFirstFreeSlotHint(this, slot_num);
 
   // Update all tuple offsets.
   for (uint32_t i = 0; i < GetTupleCount(); ++i) {
