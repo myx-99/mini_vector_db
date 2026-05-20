@@ -31,7 +31,11 @@ public:
   TableIterator operator++(int);
 
 private:
-  // add your own private member variables here
+  TableHeap *table_heap_{nullptr};
+  RowId rid_{};
+  Txn *txn_{nullptr};
+  Row row_{};
+  bool has_row_{false};
 };
 
 #endif  // MINISQL_TABLE_ITERATOR_H
