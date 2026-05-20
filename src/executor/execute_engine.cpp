@@ -483,7 +483,7 @@ dberr_t ExecuteEngine::ExecuteCreateIndex(pSyntaxNode ast, ExecuteContext *conte
   string index_name = ast->child_->val_;
   string table_name = ast->child_->next_->val_;
   ast = ast->child_->next_->next_;
-  ASSERT(ast->type_ == kNodeColumnList);
+  ASSERT(ast->type_ == kNodeColumnList, "expected column list in create index");
   std::vector<std::string> index_keys;
   for (auto key_node = ast->child_; key_node != nullptr; key_node = key_node->next_) {
     index_keys.emplace_back(key_node->val_);
