@@ -22,7 +22,7 @@ bool TableIterator::operator==(const TableIterator &itr) const {
 
 bool TableIterator::operator!=(const TableIterator &itr) const { return !(*this == itr); }
 
-const Row &TableIterator::operator*() {
+Row &TableIterator::operator*() {
   if (!has_row_) {
     row_.destroy();
     row_.SetRowId(rid_);
@@ -32,7 +32,10 @@ const Row &TableIterator::operator*() {
   return row_;
 }
 
-Row *TableIterator::operator->() { return &(*(*this)); }
+Row *TableIterator::operator->() {
+  (void)operator*();
+  return &row_;
+}
 
 TableIterator &TableIterator::operator=(const TableIterator &itr) noexcept {
   if (this != &itr) {
