@@ -184,6 +184,13 @@ dberr_t CatalogManager::CreateIndex(const std::string &table_name, const string 
   index_names_[table_name][index_name] = index_id;
   indexes_[index_id] = index_info;
 
+  // Backfill existing rows into the new index.
+  for (auto iter = table_info->GetTableHeap()->Begin(txn); iter != table_info->GetTableHeap()->End(); ++iter) {
+    Row index_row;
+    iter->GetKeyFromRow(table_info->GetSchema(), index_info->GetIndexKeySchema(), index_row);
+    index_info->GetIndex()->InsertEntry(index_row, iter->GetRowId(), txn);
+  }
+
   FlushCatalogMetaPage();
   return DB_SUCCESS;
 }

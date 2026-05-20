@@ -248,7 +248,9 @@ void BPlusTree::InsertIntoParent(BPlusTreePage *old_node, GenericKey *key, BPlus
  * necessary.
  */
 void BPlusTree::Remove(const GenericKey *key, Txn *transaction) {
-  ASSERT(root_page_id_!=INVALID_PAGE_ID,"empty tree!");
+  if (root_page_id_ == INVALID_PAGE_ID) {
+    return;
+  }
   page_id_t page_id = root_page_id_;
   LeafPage * leaf = reinterpret_cast<LeafPage*>( FindLeafPage(key,root_page_id_));
   // ASSERT(leaf!=nullptr,"leaf is nullptr!");
