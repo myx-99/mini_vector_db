@@ -214,42 +214,17 @@ bool LeafPage::Lookup(const GenericKey *key, RowId &value, const KeyManager &KM)
  * @return  page size after deletion
  */
 
-int LeafPage::findIndex(const GenericKey *key, const KeyManager &KM)
-{
-   #ifdef BTREE_DEBUG
-      LOG(WARNING) << "begin findIndex in leaf" << std::endl;
-    #endif
-    for(int i=0;i<GetSize();i++) 
-    {
-      if(KM.CompareKeys(key,KeyAt(i))==0)
-    {
-      #ifdef BTREE_DEBUG
-      LOG(WARNING) << "end loop up in leaf" << std::endl;
-      #endif
-      return i;
-    }
-    }
-    return -1;
-}
-
-int LeafPage::findLarge(const GenericKey *key, const KeyManager &KM)
-{
-   for(int i=0;i<GetSize();i++) 
-    {
-      if(KM.CompareKeys(key,KeyAt(i))<=0)
-    {
-      #ifdef BTREE_DEBUG
-      LOG(WARNING) << "end loop up in leaf" << std::endl;
-      #endif
-      return i;
-    }
-    }
-    return -1;
-}
 int LeafPage::RemoveAndDeleteRecord(const GenericKey *key, const KeyManager &KM) {
-  int pos = findIndex(key,KM);
-  if(pos == -1) 
+  int pos = -1;
+  for (int i = 0; i < GetSize(); i++) {
+    if (KM.CompareKeys(key, KeyAt(i)) == 0) {
+      pos = i;
+      break;
+    }
+  }
+  if (pos == -1) {
     return GetSize();
+  }
   for(int i=pos+1;i<GetSize();i++)
   {
     SetValueAt(i-1,ValueAt(i));
