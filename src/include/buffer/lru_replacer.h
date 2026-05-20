@@ -2,6 +2,7 @@
 #define MINISQL_LRU_REPLACER_H
 
 #include <list>
+#include <map>
 #include <mutex>
 #include <unordered_set>
 #include <vector>
@@ -35,8 +36,10 @@ class LRUReplacer : public Replacer {
 
   size_t Size() override;
 
-private:
-  // add your own private member variables here
+ private:
+  std::list<frame_id_t> lru_list_;
+  std::map<frame_id_t, std::list<frame_id_t>::iterator> lru_map_;
+  size_t max_size_;
 };
 
 #endif  // MINISQL_LRU_REPLACER_H
