@@ -29,9 +29,12 @@ BPlusTree::BPlusTree(index_id_t index_id, BufferPoolManager *buffer_pool_manager
         int length = KM.GetKeySize() + sizeof(page_id_t);
         internal_max_size_ = (((PAGE_SIZE - INTERNAL_PAGE_HEADER_SIZE) / length) - 1);
       }
-      auto head = reinterpret_cast<IndexRootsPage  *>(buffer_pool_manager_->FetchPage(INDEX_ROOTS_PAGE_ID));
-      head->GetRootId(index_id_,&root_page_id_);
-      buffer_pool_manager_->UnpinPage(INDEX_ROOTS_PAGE_ID,false);
+      page_id_t rid = INVALID_PAGE_ID;
+      auto head = reinterpret_cast<IndexRootsPage *>(buffer_pool_manager_->FetchPage(INDEX_ROOTS_PAGE_ID));
+      if (head->GetRootId(index_id_, &rid) && rid != INVALID_PAGE_ID) {
+        root_page_id_ = rid;
+      }
+      buffer_pool_manager_->UnpinPage(INDEX_ROOTS_PAGE_ID, false);
 }
 
 void BPlusTree::Destroy(page_id_t current_page_id) {
@@ -156,8 +159,7 @@ bool BPlusTree::InsertIntoLeaf(GenericKey *key, const RowId &value, Txn *transac
   {
     if(leaf->GetSize() <= leaf_max_size_)
     {
-      buffer_pool_manager_->UnpinPage(leaf->GetPageId(),true);
-      ASSERT(this->Check(),"ss");
+      buffer_pool_manager_->UnpinPage(leaf->GetPageId(), true);
       return true;
     }
     auto new_node = Split(leaf,nullptr) ;
@@ -589,20 +591,19 @@ Page *BPlusTree::FindLeafPage(const GenericKey *key, page_id_t new_page_id, bool
  * updating it.
  */
 void BPlusTree::UpdateRootPageId(int insert_record) {
-    auto head = reinterpret_cast<IndexRootsPage  *>(buffer_pool_manager_->FetchPage(INDEX_ROOTS_PAGE_ID));
-    if(insert_record == 0)
-    {
-      head->Update(index_id_,root_page_id_);
+  auto head = reinterpret_cast<IndexRootsPage *>(buffer_pool_manager_->FetchPage(INDEX_ROOTS_PAGE_ID));
+  if (insert_record == 1) {
+    if (!head->Insert(index_id_, root_page_id_)) {
+      head->Update(index_id_, root_page_id_);
     }
-    else if(insert_record == 1)
-    {
-      head->Insert(index_id_,root_page_id_);
+  } else if (insert_record == 0) {
+    if (!head->Update(index_id_, root_page_id_)) {
+      head->Insert(index_id_, root_page_id_);
     }
-    else 
-    {
-      head->Delete(index_id_);
-    }
-    buffer_pool_manager_->UnpinPage(INDEX_ROOTS_PAGE_ID,true);
+  } else {
+    head->Delete(index_id_);
+  }
+  buffer_pool_manager_->UnpinPage(INDEX_ROOTS_PAGE_ID, true);
 }
 
 /**

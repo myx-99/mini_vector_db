@@ -282,11 +282,10 @@ void LeafPage::MoveAllTo(LeafPage *recipient) {
  *
  */
 void LeafPage::MoveFirstToEndOf(LeafPage *recipient) {
-  recipient->CopyLastFrom(KeyAt(0),ValueAt(0));
-  for(int i=0;i<GetSize();i++)
-  {
-    SetKeyAt(i,KeyAt(i+1));
-    SetValueAt(i,ValueAt(i+1));
+  recipient->CopyLastFrom(KeyAt(0), ValueAt(0));
+  for (int i = 0; i < GetSize() - 1; i++) {
+    SetKeyAt(i, KeyAt(i + 1));
+    SetValueAt(i, ValueAt(i + 1));
   }
   IncreaseSize(-1);
 }
