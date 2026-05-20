@@ -49,6 +49,13 @@ void CLOCKReplacer::Unpin(frame_id_t frame_id) {
   auto iter = clock_status.find(frame_id);
   if (iter != clock_status.end()) {
     iter->second = 1;
+    for (auto list_iter = clock_list.begin(); list_iter != clock_list.end(); ++list_iter) {
+      if (*list_iter == frame_id) {
+        clock_list.erase(list_iter);
+        clock_list.push_back(frame_id);
+        break;
+      }
+    }
     return;
   }
   if (clock_list.size() >= capacity) {

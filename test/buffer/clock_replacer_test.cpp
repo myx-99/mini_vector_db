@@ -36,9 +36,9 @@ TEST(CLOCKReplacerTest, PinRemovesFrame) {
 
   frame_id_t value;
   ASSERT_TRUE(clock_replacer.Victim(&value));
-  EXPECT_EQ(3, value);
-  ASSERT_TRUE(clock_replacer.Victim(&value));
   EXPECT_EQ(1, value);
+  ASSERT_TRUE(clock_replacer.Victim(&value));
+  EXPECT_EQ(3, value);
   EXPECT_FALSE(clock_replacer.Victim(&value));
 }
 
