@@ -1,7 +1,61 @@
 #include "catalog/catalog.h"
 
+#include "common/macros.h"
+
 uint32_t CatalogMeta::GetSerializedSize() const {
   return 4 + 4 + 4 + static_cast<uint32_t>((table_meta_pages_.size() + index_meta_pages_.size()) * 8);
+}
+
+void CatalogMeta::SerializeTo(char *buf) const {
+  char *p = buf;
+  uint32_t ofs = GetSerializedSize();
+  ASSERT(ofs <= PAGE_SIZE, "Failed to serialize catalog meta.");
+  MACH_WRITE_UINT32(buf, CATALOG_METADATA_MAGIC_NUM);
+  buf += 4;
+  MACH_WRITE_UINT32(buf, static_cast<uint32_t>(table_meta_pages_.size()));
+  buf += 4;
+  MACH_WRITE_UINT32(buf, static_cast<uint32_t>(index_meta_pages_.size()));
+  buf += 4;
+  for (const auto &entry : table_meta_pages_) {
+    MACH_WRITE_TO(table_id_t, buf, entry.first);
+    buf += 4;
+    MACH_WRITE_TO(page_id_t, buf, entry.second);
+    buf += 4;
+  }
+  for (const auto &entry : index_meta_pages_) {
+    MACH_WRITE_TO(index_id_t, buf, entry.first);
+    buf += 4;
+    MACH_WRITE_TO(page_id_t, buf, entry.second);
+    buf += 4;
+  }
+  ASSERT(static_cast<uint32_t>(buf - p) == ofs, "Unexpected catalog meta serialize size.");
+}
+
+CatalogMeta *CatalogMeta::DeserializeFrom(char *buf) {
+  char *p = buf;
+  uint32_t magic_num = MACH_READ_UINT32(buf);
+  buf += 4;
+  ASSERT(magic_num == CATALOG_METADATA_MAGIC_NUM, "Failed to deserialize catalog meta.");
+  uint32_t table_count = MACH_READ_UINT32(buf);
+  buf += 4;
+  uint32_t index_count = MACH_READ_UINT32(buf);
+  buf += 4;
+  CatalogMeta *meta = CatalogMeta::NewInstance();
+  for (uint32_t i = 0; i < table_count; i++) {
+    table_id_t table_id = MACH_READ_FROM(table_id_t, buf);
+    buf += 4;
+    page_id_t page_id = MACH_READ_FROM(page_id_t, buf);
+    buf += 4;
+    meta->table_meta_pages_.emplace(table_id, page_id);
+  }
+  for (uint32_t i = 0; i < index_count; i++) {
+    index_id_t index_id = MACH_READ_FROM(index_id_t, buf);
+    buf += 4;
+    page_id_t page_id = MACH_READ_FROM(page_id_t, buf);
+    buf += 4;
+    meta->index_meta_pages_.emplace(index_id, page_id);
+  }
+  return meta;
 }
 
 CatalogMeta::CatalogMeta() {}
