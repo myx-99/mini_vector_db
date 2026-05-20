@@ -1,5 +1,7 @@
 #include "catalog/indexes.h"
 
+#include "common/macros.h"
+
 IndexMetadata::IndexMetadata(const index_id_t index_id, const std::string &index_name, const table_id_t table_id,
                              const std::vector<uint32_t> &key_map)
     : index_id_(index_id), index_name_(index_name), table_id_(table_id), key_map_(key_map) {}
@@ -43,7 +45,15 @@ uint32_t IndexMetadata::SerializeTo(char *buf) const {
  * TODO: Student Implement
  */
 uint32_t IndexMetadata::GetSerializedSize() const {
-  return 0;
+  return 4 + 4 + MACH_STR_SERIALIZED_SIZE(index_name_) + 4 + 4 +
+         static_cast<uint32_t>(key_map_.size() * 4);
+}
+
+void IndexInfo::Init(IndexMetadata *meta_data, TableInfo *table_info, BufferPoolManager *buffer_pool_manager,
+                     const std::string &index_type) {
+  meta_data_ = meta_data;
+  key_schema_ = Schema::ShallowCopySchema(table_info->GetSchema(), meta_data_->GetKeyMapping());
+  index_ = CreateIndex(buffer_pool_manager, index_type);
 }
 
 uint32_t IndexMetadata::DeserializeFrom(char *buf, IndexMetadata *&index_meta) {
