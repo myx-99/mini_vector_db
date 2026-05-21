@@ -1,5 +1,8 @@
 #include "catalog/catalog.h"
 
+#include <cstdio>
+
+#include "common/config.h"
 #include "common/macros.h"
 
 uint32_t CatalogMeta::GetSerializedSize() const {
@@ -60,10 +63,11 @@ CatalogMeta *CatalogMeta::DeserializeFrom(char *buf) {
 CatalogMeta::CatalogMeta() {}
 
 CatalogManager::CatalogManager(BufferPoolManager *buffer_pool_manager, LockManager *lock_manager,
-                               LogManager *log_manager, bool init)
+                               LogManager *log_manager, bool init, const std::string &db_storage_path)
     : buffer_pool_manager_(buffer_pool_manager),
       lock_manager_(lock_manager),
       log_manager_(log_manager),
+      db_storage_path_(db_storage_path),
       catalog_meta_(nullptr),
       next_table_id_(0),
       next_index_id_(0) {
@@ -106,7 +110,11 @@ dberr_t CatalogManager::CreateTable(const string &table_name, TableSchema *schem
   TableSchema *copied_schema = Schema::DeepCopySchema(schema);
   table_id_t table_id = next_table_id_++;
 
-  TableHeap *table_heap = TableHeap::Create(buffer_pool_manager_, copied_schema, txn, log_manager_, lock_manager_);
+  DiskManager *table_disk = nullptr;
+  BufferPoolManager *table_bpm = CreateTableBufferPool(table_name, true, table_disk);
+  BufferPoolManager *heap_bpm = table_bpm != nullptr ? table_bpm : buffer_pool_manager_;
+
+  TableHeap *table_heap = TableHeap::Create(heap_bpm, copied_schema, txn, log_manager_, lock_manager_);
   TableMetadata *meta = TableMetadata::Create(table_id, table_name, table_heap->GetFirstPageId(), copied_schema);
 
   page_id_t meta_page_id;
@@ -119,7 +127,7 @@ dberr_t CatalogManager::CreateTable(const string &table_name, TableSchema *schem
   buffer_pool_manager_->UnpinPage(meta_page_id, true);
 
   table_info = TableInfo::Create();
-  table_info->Init(meta, table_heap);
+  table_info->Init(meta, table_heap, table_bpm, table_disk);
   table_names_[table_name] = table_id;
   tables_[table_id] = table_info;
 
@@ -268,6 +276,7 @@ dberr_t CatalogManager::DropTable(table_id_t table_id) {
     }
   }
 
+  table_info->ReleaseExclusiveStorage(db_storage_path_);
   delete table_it->second;
   tables_.erase(table_it);
   table_names_.erase(table_name);
@@ -327,10 +336,13 @@ dberr_t CatalogManager::LoadTable(const table_id_t table_id, const page_id_t pag
   ASSERT(meta->GetTableId() == table_id, "Table id mismatch when loading table metadata.");
 
   table_names_[meta->GetTableName()] = table_id;
+  DiskManager *table_disk = nullptr;
+  BufferPoolManager *table_bpm = CreateTableBufferPool(meta->GetTableName(), false, table_disk);
+  BufferPoolManager *heap_bpm = table_bpm != nullptr ? table_bpm : buffer_pool_manager_;
   TableHeap *table_heap =
-      TableHeap::Create(buffer_pool_manager_, meta->GetFirstPageId(), meta->GetSchema(), log_manager_, lock_manager_);
+      TableHeap::Create(heap_bpm, meta->GetFirstPageId(), meta->GetSchema(), log_manager_, lock_manager_);
   TableInfo *table_info = TableInfo::Create();
-  table_info->Init(meta, table_heap);
+  table_info->Init(meta, table_heap, table_bpm, table_disk);
   tables_[table_id] = table_info;
   return DB_SUCCESS;
 }
@@ -364,4 +376,30 @@ dberr_t CatalogManager::GetTable(const table_id_t table_id, TableInfo *&table_in
   }
   table_info = it->second;
   return DB_SUCCESS;
+}
+
+BufferPoolManager *CatalogManager::CreateTableBufferPool(const std::string &table_name, bool init,
+                                                         DiskManager *&out_disk_mgr) {
+  out_disk_mgr = nullptr;
+#if MINISQL_EXCLUSIVE_TABLESPACE
+  if (db_storage_path_.empty()) {
+    return nullptr;
+  }
+  std::string heap_file = db_storage_path_ + "." + table_name + ".heap";
+  if (init) {
+    remove(heap_file.c_str());
+  }
+  out_disk_mgr = new DiskManager(heap_file);
+  return new BufferPoolManager(DEFAULT_BUFFER_POOL_SIZE / 8, out_disk_mgr);
+#else
+  (void)table_name;
+  (void)init;
+  return nullptr;
+#endif
+}
+
+void CatalogManager::DestroyTableStorage(TableInfo *table_info) const {
+  if (table_info != nullptr) {
+    table_info->ReleaseExclusiveStorage(db_storage_path_);
+  }
 }

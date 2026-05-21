@@ -73,8 +73,11 @@ class ExecuteEngine {
 
   dberr_t ExecuteQuit(pSyntaxNode ast, ExecuteContext *context);
 
+  Txn *GetCurrentTxn();
+
  private:
   std::unordered_map<std::string, DBStorageEngine *> dbs_; /** all opened databases */
+  std::unordered_map<std::string, Txn *> current_txns_;    /** explicit transactions per database */
   std::string current_db_;                                 /** current database */
 };
 

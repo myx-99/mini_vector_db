@@ -1,11 +1,14 @@
 #include "page/b_plus_tree_internal_page.h"
 
+#include "common/config.h"
 #include "index/generic_key.h"
 
+#if !MINISQL_SEPARATED_INTERNAL_PAGE
 #define pairs_off (data_)
 #define pair_size (GetKeySize() + sizeof(page_id_t))
 #define key_off 0
 #define val_off GetKeySize()
+#endif
 
 /**
  * TODO: Student Implement
@@ -31,19 +34,42 @@ void InternalPage::Init(page_id_t page_id, page_id_t parent_id, int key_size, in
  * array offset)
  */
 GenericKey *InternalPage::KeyAt(int index) {
+#if MINISQL_SEPARATED_INTERNAL_PAGE
+  if (index <= 0) {
+    return reinterpret_cast<GenericKey *>(KeyArray());
+  }
+  return reinterpret_cast<GenericKey *>(KeyArray() + (index - 1) * GetKeySize());
+#else
   return reinterpret_cast<GenericKey *>(pairs_off + index * pair_size + key_off);
+#endif
 }
 
 void InternalPage::SetKeyAt(int index, GenericKey *key) {
+#if MINISQL_SEPARATED_INTERNAL_PAGE
+  if (index <= 0) {
+    memcpy(KeyArray(), key, GetKeySize());
+  } else {
+    memcpy(KeyArray() + (index - 1) * GetKeySize(), key, GetKeySize());
+  }
+#else
   memcpy(pairs_off + index * pair_size + key_off, key, GetKeySize());
+#endif
 }
 
 page_id_t InternalPage::ValueAt(int index) const {
+#if MINISQL_SEPARATED_INTERNAL_PAGE
+  return reinterpret_cast<const page_id_t *>(data_)[index];
+#else
   return *reinterpret_cast<const page_id_t *>(pairs_off + index * pair_size + val_off);
+#endif
 }
 
 void InternalPage::SetValueAt(int index, page_id_t value) {
+#if MINISQL_SEPARATED_INTERNAL_PAGE
+  PtrArray()[index] = value;
+#else
   *reinterpret_cast<page_id_t *>(pairs_off + index * pair_size + val_off) = value;
+#endif
 }
 
 int InternalPage::ValueIndex(const page_id_t &value) const {
@@ -59,7 +85,13 @@ void *InternalPage::PairPtrAt(int index) {
 }
 
 void InternalPage::PairCopy(void *dest, void *src, int pair_num) {
+#if MINISQL_SEPARATED_INTERNAL_PAGE
+  (void)dest;
+  (void)src;
+  (void)pair_num;
+#else
   memcpy(dest, src, pair_num * (GetKeySize() + sizeof(page_id_t)));
+#endif
 }
 /*****************************************************************************
  * LOOKUP
@@ -68,7 +100,7 @@ void InternalPage::PairCopy(void *dest, void *src, int pair_num) {
  * Find and return the child pointer(page_id) which points to the child page
  * that contains input "key"
  * Start the search from the second key(the first key should always be invalid)
- * 用了二分查找
+ * ??????
  */
 page_id_t InternalPage::Lookup(const GenericKey *key, const KeyManager &KM) {
   int left = 1;
@@ -158,16 +190,22 @@ int InternalPage::InsertNodeAfter(const page_id_t &old_value, GenericKey *new_ke
  *****************************************************************************/
 /*
  * Remove half of key & value pairs from this page to "recipient" page
- * buffer_pool_manager 是干嘛的？传给CopyNFrom()用于Fetch数据�? */
+ * buffer_pool_manager ???????CopyNFrom()??Fetch??�? */
 void InternalPage::MoveHalfTo(InternalPage *recipient, BufferPoolManager *buffer_pool_manager) {
-  int size = GetSize() /2;
   int remain_size = GetSize() - GetSize() / 2;
-  #ifdef BTREE_DEBUG
-  LOG(WARNING) << "remove size:" << size << "remain size" << remain_size <<std::endl;
-  #endif
-
-  recipient -> CopyNFrom(PairPtrAt(remain_size),size,buffer_pool_manager);
+#if MINISQL_SEPARATED_INTERNAL_PAGE
+  for (int i = remain_size; i < GetSize(); ++i) {
+    recipient->CopyLastFrom(KeyAt(i), ValueAt(i), buffer_pool_manager);
+  }
   SetSize(remain_size);
+#else
+  int size = GetSize() / 2;
+#ifdef BTREE_DEBUG
+  LOG(WARNING) << "remove size:" << size << "remain size" << remain_size << std::endl;
+#endif
+  recipient->CopyNFrom(PairPtrAt(remain_size), size, buffer_pool_manager);
+  SetSize(remain_size);
+#endif
 }
 
 /* Copy entries into me, starting from {items} and copy {size} entries.
@@ -176,20 +214,22 @@ void InternalPage::MoveHalfTo(InternalPage *recipient, BufferPoolManager *buffer
  *
  */
 void InternalPage::CopyNFrom(void *src, int size, BufferPoolManager *buffer_pool_manager) {
-    int in_size = GetSize();
-    if(in_size + size > GetMaxSize())
-    {
-      ASSERT(false,"CopyNFrom fail");
-    }
-    memcpy(pairs_off + pair_size*GetSize(),src,size*pair_size);
-    for(int i=0;i<size;i++)
-    {
-      auto page = reinterpret_cast<BPlusTreePage *>(buffer_pool_manager->FetchPage(ValueAt(GetSize()+i)));
-      page->SetParentPageId(GetPageId());
-      buffer_pool_manager->UnpinPage(ValueAt(GetSize()+i),true);
-    }
-    SetSize(GetSize() + size);
-  
+  int in_size = GetSize();
+  if (in_size + size > GetMaxSize()) {
+    ASSERT(false, "CopyNFrom fail");
+  }
+#if MINISQL_SEPARATED_INTERNAL_PAGE
+  (void)src;
+  ASSERT(false, "CopyNFrom should not be called in separated internal page layout");
+#else
+  memcpy(pairs_off + pair_size * GetSize(), src, size * pair_size);
+  for (int i = 0; i < size; i++) {
+    auto page = reinterpret_cast<BPlusTreePage *>(buffer_pool_manager->FetchPage(ValueAt(GetSize() + i)));
+    page->SetParentPageId(GetPageId());
+    buffer_pool_manager->UnpinPage(ValueAt(GetSize() + i), true);
+  }
+  SetSize(GetSize() + size);
+#endif
 }
 
 /*****************************************************************************
@@ -232,8 +272,15 @@ void InternalPage::MoveAllTo(InternalPage *recipient, GenericKey *middle_key, Bu
   #ifdef BTREE_DEBUG
   LOG(WARNING) << "Begin MoveallTo" << std::endl;
   #endif
-  recipient->CopyLastFrom(middle_key,ValueAt(0),buffer_pool_manager);
-  recipient->CopyNFrom((void *) KeyAt(1),GetSize()-1,buffer_pool_manager);
+#if MINISQL_SEPARATED_INTERNAL_PAGE
+  recipient->CopyLastFrom(middle_key, ValueAt(0), buffer_pool_manager);
+  for (int i = 1; i < GetSize(); ++i) {
+    recipient->CopyLastFrom(KeyAt(i), ValueAt(i), buffer_pool_manager);
+  }
+#else
+  recipient->CopyLastFrom(middle_key, ValueAt(0), buffer_pool_manager);
+  recipient->CopyNFrom((void *)KeyAt(1), GetSize() - 1, buffer_pool_manager);
+#endif
   SetSize(0);
   #ifdef BTREE_DEBUG
   LOG(WARNING) << "END MoveallTo" << std::endl;
@@ -282,7 +329,7 @@ void InternalPage::CopyLastFrom(GenericKey *key, const page_id_t value, BufferPo
 
 /*
  * Remove the last key & value pair from this page to head of "recipient" page.
- * You need to handle the original dummy key properly, e.g. updating recipient’s array to position the middle_key at the
+ * You need to handle the original dummy key properly, e.g. updating recipient�s array to position the middle_key at the
  * right place.
  * You also need to use BufferPoolManager to persist changes to the parent page id for those pages that are
  * moved to the recipient

@@ -1,5 +1,23 @@
 #include "page/table_page.h"
 
+namespace {
+
+void AcquireReadLock(Txn *txn, LockManager *lock_manager, const RowId &rid) {
+  if (txn == nullptr || lock_manager == nullptr) {
+    return;
+  }
+  lock_manager->LockShared(txn, rid);
+}
+
+void AcquireWriteLock(Txn *txn, LockManager *lock_manager, const RowId &rid) {
+  if (txn == nullptr || lock_manager == nullptr) {
+    return;
+  }
+  lock_manager->LockExclusive(txn, rid);
+}
+
+}  // namespace
+
 void TablePage::Init(page_id_t page_id, page_id_t prev_id, LogManager *log_mgr, Txn *txn) {
   memcpy(GetData(), &page_id, sizeof(page_id));
   SetFirstFreeSlot(INVALID_FIRST_FREE_SLOT);
@@ -43,6 +61,7 @@ bool TablePage::InsertTuple(Row &row, Schema *schema, Txn *txn, LockManager *loc
   SetTupleSize(i, serialized_size);
   // Set rid
   row.SetRowId(RowId(GetTablePageId(), i));
+  AcquireWriteLock(txn, lock_manager, row.GetRowId());
   if (i == GetTupleCount()) {
     SetTupleCount(GetTupleCount() + 1);
   }
@@ -56,6 +75,7 @@ bool TablePage::InsertTuple(Row &row, Schema *schema, Txn *txn, LockManager *loc
 }
 
 bool TablePage::MarkDelete(const RowId &rid, Txn *txn, LockManager *lock_manager, LogManager *log_manager) {
+  AcquireWriteLock(txn, lock_manager, rid);
   uint32_t slot_num = rid.GetSlotNum();
   // If the slot number is invalid, abort.
   if (slot_num >= GetTupleCount()) {
@@ -75,6 +95,7 @@ bool TablePage::MarkDelete(const RowId &rid, Txn *txn, LockManager *lock_manager
 
 bool TablePage::UpdateTuple(Row &new_row, Row *old_row, Schema *schema, Txn *txn, LockManager *lock_manager,
                             LogManager *log_manager) {
+  AcquireWriteLock(txn, lock_manager, old_row->GetRowId());
   ASSERT(old_row != nullptr && old_row->GetRowId().Get() != INVALID_ROWID.Get(), "invalid old row.");
   uint32_t serialized_size = new_row.GetSerializedSize(schema);
   ASSERT(serialized_size > 0, "Can not have empty row.");
@@ -157,6 +178,7 @@ void TablePage::RollbackDelete(const RowId &rid, Txn *txn, LogManager *log_manag
 
 bool TablePage::GetTuple(Row *row, Schema *schema, Txn *txn, LockManager *lock_manager) {
   ASSERT(row != nullptr && row->GetRowId().Get() != INVALID_ROWID.Get(), "Invalid row.");
+  AcquireReadLock(txn, lock_manager, row->GetRowId());
   // Get the current slot number.
   uint32_t slot_num = row->GetRowId().GetSlotNum();
   // If somehow we have more slots than tuples, abort the recovery.

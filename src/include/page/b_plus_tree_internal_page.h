@@ -5,6 +5,7 @@
 
 #include <queue>
 
+#include "common/config.h"
 #include "index/generic_key.h"
 #include "page/b_plus_tree_page.h"
 
@@ -69,6 +70,12 @@ class BPlusTreeInternalPage : public BPlusTreePage {
   void CopyLastFrom(GenericKey *key, page_id_t value, BufferPoolManager *buffer_pool_manager);
 
   void CopyFirstFrom(page_id_t value, BufferPoolManager *buffer_pool_manager);
+
+#if MINISQL_SEPARATED_INTERNAL_PAGE
+  page_id_t *PtrArray() { return reinterpret_cast<page_id_t *>(data_); }
+
+  char *KeyArray() { return data_ + GetMaxSize() * static_cast<int>(sizeof(page_id_t)); }
+#endif
 
   char data_[PAGE_SIZE - INTERNAL_PAGE_HEADER_SIZE];
 };

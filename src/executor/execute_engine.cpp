@@ -1,5 +1,7 @@
 #include "executor/execute_engine.h"
 
+#include "concurrency/txn_manager.h"
+#include "recovery/log_manager.h"
 #include <dirent.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -157,7 +159,7 @@ dberr_t ExecuteEngine::Execute(pSyntaxNode ast) {
   try {
     planner.PlanQuery(ast);
     // Execute the query.
-    ExecutePlan(planner.plan_, &result_set, nullptr, context.get());
+    ExecutePlan(planner.plan_, &result_set, GetCurrentTxn(), context.get());
   } catch (const exception &ex) {
     std::cout << "Error Encountered in Planner: " << ex.what() << std::endl;
     return DB_FAILED;
@@ -565,25 +567,72 @@ dberr_t ExecuteEngine::ExecuteDropIndex(pSyntaxNode ast, ExecuteContext *context
   return DB_INDEX_NOT_FOUND;
 }
 
+Txn *ExecuteEngine::GetCurrentTxn() {
+  if (current_db_.empty()) {
+    return nullptr;
+  }
+  auto it = current_txns_.find(current_db_);
+  if (it == current_txns_.end()) {
+    return nullptr;
+  }
+  return it->second;
+}
+
 dberr_t ExecuteEngine::ExecuteTrxBegin(pSyntaxNode ast, ExecuteContext *context) {
 #ifdef ENABLE_EXECUTE_DEBUG
   LOG(INFO) << "ExecuteTrxBegin" << std::endl;
 #endif
-  return DB_FAILED;
+  (void)ast;
+  (void)context;
+  if (current_db_.empty() || dbs_.find(current_db_) == dbs_.end()) {
+    return DB_FAILED;
+  }
+  if (current_txns_.find(current_db_) != current_txns_.end()) {
+    return DB_FAILED;
+  }
+  DBStorageEngine *engine = dbs_[current_db_];
+  Txn *txn = engine->GetTxnManager()->Begin(nullptr, IsolationLevel::kReadCommitted);
+  engine->GetLogManager()->LogBegin(txn);
+  current_txns_[current_db_] = txn;
+  return DB_SUCCESS;
 }
 
 dberr_t ExecuteEngine::ExecuteTrxCommit(pSyntaxNode ast, ExecuteContext *context) {
 #ifdef ENABLE_EXECUTE_DEBUG
   LOG(INFO) << "ExecuteTrxCommit" << std::endl;
 #endif
-  return DB_FAILED;
+  (void)ast;
+  (void)context;
+  auto it = current_txns_.find(current_db_);
+  if (it == current_txns_.end()) {
+    return DB_FAILED;
+  }
+  DBStorageEngine *engine = dbs_[current_db_];
+  Txn *txn = it->second;
+  engine->GetLogManager()->LogCommit(txn);
+  engine->GetTxnManager()->Commit(txn);
+  delete txn;
+  current_txns_.erase(it);
+  return DB_SUCCESS;
 }
 
 dberr_t ExecuteEngine::ExecuteTrxRollback(pSyntaxNode ast, ExecuteContext *context) {
 #ifdef ENABLE_EXECUTE_DEBUG
   LOG(INFO) << "ExecuteTrxRollback" << std::endl;
 #endif
-  return DB_FAILED;
+  (void)ast;
+  (void)context;
+  auto it = current_txns_.find(current_db_);
+  if (it == current_txns_.end()) {
+    return DB_FAILED;
+  }
+  DBStorageEngine *engine = dbs_[current_db_];
+  Txn *txn = it->second;
+  engine->GetLogManager()->LogAbort(txn);
+  engine->GetTxnManager()->Abort(txn);
+  delete txn;
+  current_txns_.erase(it);
+  return DB_SUCCESS;
 }
 
 namespace {

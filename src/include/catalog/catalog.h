@@ -72,7 +72,7 @@ class CatalogMeta {
 class CatalogManager {
  public:
   explicit CatalogManager(BufferPoolManager *buffer_pool_manager, LockManager *lock_manager, LogManager *log_manager,
-                          bool init);
+                          bool init, const std::string &db_storage_path = "");
 
   ~CatalogManager();
 
@@ -105,10 +105,16 @@ class CatalogManager {
 
   dberr_t GetTable(const table_id_t table_id, TableInfo *&table_info);
 
+  BufferPoolManager *CreateTableBufferPool(const std::string &table_name, bool init,
+                                           DiskManager *&out_disk_mgr) const;
+
+  void DestroyTableStorage(TableInfo *table_info) const;
+
  private:
   [[maybe_unused]] BufferPoolManager *buffer_pool_manager_;
   [[maybe_unused]] LockManager *lock_manager_;
   [[maybe_unused]] LogManager *log_manager_;
+  std::string db_storage_path_;
   CatalogMeta *catalog_meta_;
   std::atomic<table_id_t> next_table_id_;
   std::atomic<index_id_t> next_index_id_;

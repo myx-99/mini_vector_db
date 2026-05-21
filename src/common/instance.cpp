@@ -3,19 +3,31 @@
 //
 #include "common/instance.h"
 
+#include <cstdio>
+
 DBStorageEngine::DBStorageEngine(std::string db_name, bool init, uint32_t buffer_pool_size)
     : db_file_name_(std::move(db_name)), init_(init) {
-  // Init database file if needed
   db_file_name_ = "./databases/" + db_file_name_;
   if (init_) {
     remove(db_file_name_.c_str());
   }
-  // Initialize components
   disk_mgr_ = new DiskManager(db_file_name_);
   bpm_ = new BufferPoolManager(buffer_pool_size, disk_mgr_);
 
-  // Allocate static page for db storage engine
-  if (init) {
+  lock_mgr_ = new LockManager();
+  txn_mgr_ = new TxnManager(lock_mgr_);
+  recovery_mgr_ = new RecoveryManager();
+  log_mgr_ = new LogManager(recovery_mgr_);
+  log_mgr_->SetRecoveryManager(recovery_mgr_);
+
+  if (!init_) {
+    CheckPoint checkpoint;
+    recovery_mgr_->Init(checkpoint);
+    recovery_mgr_->RedoPhase();
+    recovery_mgr_->UndoPhase();
+  }
+
+  if (init_) {
     page_id_t id;
     if (!bpm_->IsPageFree(CATALOG_META_PAGE_ID)) {
       throw logic_error("Catalog meta page not free.");
@@ -38,11 +50,15 @@ DBStorageEngine::DBStorageEngine(std::string db_name, bool init, uint32_t buffer
     ASSERT(!bpm_->IsPageFree(CATALOG_META_PAGE_ID), "Invalid catalog meta page.");
     ASSERT(!bpm_->IsPageFree(INDEX_ROOTS_PAGE_ID), "Invalid header page.");
   }
-  catalog_mgr_ = new CatalogManager(bpm_, nullptr, nullptr, init);
+  catalog_mgr_ = new CatalogManager(bpm_, lock_mgr_, log_mgr_, init_, db_file_name_);
 }
 
 DBStorageEngine::~DBStorageEngine() {
   delete catalog_mgr_;
+  delete log_mgr_;
+  delete recovery_mgr_;
+  delete txn_mgr_;
+  delete lock_mgr_;
   delete bpm_;
   delete disk_mgr_;
 }

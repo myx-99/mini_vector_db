@@ -29,4 +29,12 @@ using column_id_t = uint32_t;
 using index_id_t = uint32_t;
 using table_id_t = uint32_t;
 
+// Bonus / advanced features (set to 0 to revert to course default behavior)
+#ifndef MINISQL_SEPARATED_INTERNAL_PAGE
+#define MINISQL_SEPARATED_INTERNAL_PAGE 1
+#endif
+#ifndef MINISQL_EXCLUSIVE_TABLESPACE
+#define MINISQL_EXCLUSIVE_TABLESPACE 1
+#endif
+
 #endif  // MINISQL_CONFIG_H

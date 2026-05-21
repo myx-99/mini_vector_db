@@ -3,8 +3,10 @@
 
 #include <memory>
 
+#include "buffer/buffer_pool_manager.h"
 #include "glog/logging.h"
 #include "record/schema.h"
+#include "storage/disk_manager.h"
 #include "storage/table_heap.h"
 
 class TableMetadata {
@@ -56,14 +58,23 @@ class TableInfo {
   ~TableInfo() {
     delete table_meta_;
     delete table_heap_;
+    delete table_bpm_;
+    delete table_disk_;
   }
 
-  void Init(TableMetadata *table_meta, TableHeap *table_heap) {
+  void Init(TableMetadata *table_meta, TableHeap *table_heap, BufferPoolManager *table_bpm = nullptr,
+            DiskManager *table_disk = nullptr) {
     table_meta_ = table_meta;
     table_heap_ = table_heap;
+    table_bpm_ = table_bpm;
+    table_disk_ = table_disk;
   }
 
   inline TableHeap *GetTableHeap() const { return table_heap_; }
+
+  inline BufferPoolManager *GetTableBufferPool() const { return table_bpm_; }
+
+  void ReleaseExclusiveStorage(const std::string &db_storage_path);
 
   inline table_id_t GetTableId() const { return table_meta_->table_id_; }
 
@@ -79,6 +90,8 @@ class TableInfo {
  private:
   TableMetadata *table_meta_;
   TableHeap *table_heap_;
+  BufferPoolManager *table_bpm_{nullptr};
+  DiskManager *table_disk_{nullptr};
 };
 
 #endif  // MINISQL_TABLE_H

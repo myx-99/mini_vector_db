@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "common/config.h"
 #include "glog/logging.h"
 #include "index/basic_comparator.h"
 #include "index/generic_key.h"
@@ -26,8 +27,15 @@ BPlusTree::BPlusTree(index_id_t index_id, BufferPoolManager *buffer_pool_manager
       }
       if(internal_max_size_==UNDEFINED_SIZE)
       {
-        int length = KM.GetKeySize() + sizeof(page_id_t);
+        int key_size = KM.GetKeySize();
+#if MINISQL_SEPARATED_INTERNAL_PAGE
+        int data_size = PAGE_SIZE - INTERNAL_PAGE_HEADER_SIZE;
+        internal_max_size_ =
+            (data_size - static_cast<int>(sizeof(page_id_t))) / (key_size + static_cast<int>(sizeof(page_id_t))) + 1;
+#else
+        int length = key_size + sizeof(page_id_t);
         internal_max_size_ = (((PAGE_SIZE - INTERNAL_PAGE_HEADER_SIZE) / length) - 1);
+#endif
       }
       page_id_t rid = INVALID_PAGE_ID;
       auto head = reinterpret_cast<IndexRootsPage *>(buffer_pool_manager_->FetchPage(INDEX_ROOTS_PAGE_ID));
