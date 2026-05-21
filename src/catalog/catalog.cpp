@@ -379,7 +379,7 @@ dberr_t CatalogManager::GetTable(const table_id_t table_id, TableInfo *&table_in
 }
 
 BufferPoolManager *CatalogManager::CreateTableBufferPool(const std::string &table_name, bool init,
-                                                         DiskManager *&out_disk_mgr) {
+                                                         DiskManager *&out_disk_mgr) const {
   out_disk_mgr = nullptr;
 #if MINISQL_EXCLUSIVE_TABLESPACE
   if (db_storage_path_.empty()) {

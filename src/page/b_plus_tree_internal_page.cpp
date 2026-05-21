@@ -163,26 +163,21 @@ int InternalPage::InsertNodeAfter(const page_id_t &old_value, GenericKey *new_ke
   {
     // LOG(WARNING) << "internal page full, need spilt" << std::endl;
   }
-  if(index==-1)
-  {
-    ASSERT(false,"InteranlPage out of size");
-    // LOG(WARNING) << "Insert old value not found" << std::endl;
+  if (index == -1) {
+    ASSERT(false, "InteranlPage out of size");
+    return GetSize();
   }
-  else
-  {
-    for(int i=GetSize()-1;i>index;i--)
+  for (int i = GetSize() - 1; i > index; i--) {
     {
       page_id_t temp = ValueAt(i) ;
       GenericKey * key = KeyAt(i);
       SetKeyAt(i+1,key);
       SetValueAt(i+1,temp);
     }
-    SetKeyAt(index+1,new_key);
-    SetValueAt(index+1,new_value);
-    IncreaseSize(1);
-    // LOG(WARNING) << GetSize() <<std::endl;
-    return GetSize();
-  }
+  SetKeyAt(index + 1, new_key);
+  SetValueAt(index + 1, new_value);
+  IncreaseSize(1);
+  return GetSize();
 }
 
 /*****************************************************************************
