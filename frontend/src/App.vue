@@ -2,16 +2,16 @@
   <div class="app-root">
     <header class="top-bar">
       <div class="brand">
-        <el-icon><Monitor /></el-icon>
-        <span>MiniSQL 可视化管理控制台</span>
+        <span class="brand-icon">🎲</span>
+        <span class="brand-text">MiniSQL Management Console</span>
       </div>
       <div class="top-meta">
-        <el-tag type="success" size="small">CLOCK 置换</el-tag>
-        <el-tag type="warning" size="small">独占 .heap</el-tag>
-        <el-tag size="small">B+ 根页 #1</el-tag>
-        <el-tag :type="healthOk ? 'success' : 'danger'" size="small">
-          API {{ healthOk ? '在线' : '离线' }}
-        </el-tag>
+        <span class="meta-chip">CLOCK</span>
+        <span class="meta-chip meta-heap">.heap 独占</span>
+        <span class="meta-chip">B+ Root #1</span>
+        <span class="meta-chip" :class="healthOk ? 'meta-online' : 'meta-offline'">
+          {{ healthOk ? '🟢 API Connected' : '🔴 API Offline' }}
+        </span>
       </div>
     </header>
 
@@ -30,10 +30,25 @@
           :props="{ label: 'label', children: 'children' }"
           default-expand-all
           highlight-current
+          class="catalog-tree"
           @node-click="onTreeClick"
-        />
+        >
+          <template #default="{ data }">
+            <span class="tree-node">
+              <span v-if="data.icon" class="tree-icon">{{ data.icon }}</span>
+              <span class="tree-label">{{ data.label }}</span>
+              <span v-if="data.badge" class="tree-badge">{{ data.badge }}</span>
+            </span>
+          </template>
+        </el-tree>
+        <div class="engine-monitor">
+          <div class="panel-subtitle">⚙️ Engine Monitor</div>
+          <div class="monitor-row"><span>Replacer</span><b>{{ metricsConfig.replacer || 'CLOCK' }}</b></div>
+          <div class="monitor-row"><span>LSN</span><b>#{{ lastResult.metrics?.lsn ?? '—' }}</b></div>
+          <div class="monitor-row"><span>Root Page</span><b>{{ metricsConfig.index_roots_page_id ?? 1 }}</b></div>
+        </div>
         <div class="bpm-box">
-          <div class="panel-subtitle">缓冲池 BPM</div>
+          <div class="panel-subtitle">📥 Buffer Pool</div>
           <div class="bpm-row">策略: <b>{{ metricsConfig.replacer || 'CLOCK' }}</b></div>
           <el-progress :percentage="bpmUsage" :stroke-width="14" />
           <div class="bpm-hint">
@@ -54,37 +69,50 @@
 
       <!-- 右上 SQL -->
       <section class="panel editor-panel">
-        <div class="panel-title">SQL 编辑器 (Monaco)</div>
+        <div class="panel-title">⚡ SQL Editor</div>
         <MonacoSqlEditor v-model="sqlText" />
         <div class="toolbar">
-          <el-button type="primary" :icon="VideoPlay" :loading="running" @click="runSql">运行</el-button>
-          <el-button :icon="Document" :loading="running" @click="runExplain">EXPLAIN</el-button>
+          <el-button type="primary" class="btn-run" :icon="VideoPlay" :loading="running" @click="runSql">
+            Run
+          </el-button>
+          <el-button class="btn-ghost" :icon="Document" :loading="running" @click="runExplain">Explain</el-button>
           <el-upload :show-file-list="false" :auto-upload="false" accept=".sql,.txt" @change="onExecfile">
-            <el-button :icon="FolderOpened">execfile</el-button>
+            <el-button class="btn-ghost" :icon="FolderOpened">execfile</el-button>
           </el-upload>
-          <el-button @click="sqlText = ''">清空</el-button>
-          <el-button @click="insertSample">示例 SQL</el-button>
+          <el-button class="btn-ghost" @click="sqlText = ''">Clear</el-button>
+          <el-button class="btn-ghost" @click="insertSample">Sample</el-button>
         </div>
+        <MetricsBar :result="lastResult" />
       </section>
 
       <!-- 右下结果 -->
       <section class="panel result-panel">
         <el-tabs v-model="resultTab">
-          <el-tab-pane label="数据表格" name="table">
-            <div v-if="lastResult.plan" class="perf-banner" :class="lastResult.plan">
-              <span class="perf-ms">{{ lastResult.elapsed_ms }} ms</span>
-              <span>{{ lastResult.scan_hint || lastResult.plan }}</span>
-            </div>
+          <el-tab-pane label="📋 Results" name="table">
             <div v-if="lastResult.message && !lastResult.rows?.length" class="msg-box">
               <pre>{{ lastResult.message }}</pre>
             </div>
-            <el-table v-if="lastResult.columns?.length" :data="tableRows" border stripe size="small" max-height="280">
-              <el-table-column v-for="col in lastResult.columns" :key="col" :prop="col" :label="col" />
+            <el-table
+              v-if="lastResult.columns?.length"
+              :data="tableRows"
+              stripe
+              size="small"
+              max-height="260"
+              class="result-grid"
+            >
+              <el-table-column
+                v-for="col in lastResult.columns"
+                :key="col"
+                :prop="col"
+                :label="col"
+                :align="isNumericColumn(col) ? 'right' : 'left'"
+                :header-align="isNumericColumn(col) ? 'right' : 'left'"
+              />
             </el-table>
             <el-empty v-if="!lastResult.columns?.length && !lastResult.message" description="执行 SQL 后显示结果" />
           </el-tab-pane>
 
-          <el-tab-pane label="引擎状态" name="metrics">
+          <el-tab-pane label="📊 Engine" name="metrics">
             <el-descriptions :column="2" border size="small">
               <el-descriptions-item label="执行计划">{{ lastResult.plan || '-' }}</el-descriptions-item>
               <el-descriptions-item label="耗时">{{ lastResult.elapsed_ms ?? '-' }} ms</el-descriptions-item>
@@ -104,7 +132,7 @@
             </div>
           </el-tab-pane>
 
-          <el-tab-pane label="B+ 树可视化" name="bptree">
+          <el-tab-pane label="🌲 B+ Tree" name="bptree">
             <div class="btree-toolbar">
               <el-input v-model="btreeTable" placeholder="表名 users" size="small" style="width:120px" />
               <el-input v-model="btreeIndex" placeholder="索引名(可选)" size="small" style="width:140px" />
@@ -122,9 +150,10 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Document, FolderOpened, Monitor, VideoPlay } from '@element-plus/icons-vue'
+import { Document, FolderOpened, VideoPlay } from '@element-plus/icons-vue'
 import MonacoSqlEditor from './components/MonacoSqlEditor.vue'
 import BptreeChart from './components/BptreeChart.vue'
+import MetricsBar from './components/MetricsBar.vue'
 import { executeSql, explainSql, execfileSql, getBtree, getCatalog, getMetricsConfig, health } from './api/client.js'
 
 const catalog = ref({ databases: [] })
@@ -157,23 +186,38 @@ const treeData = computed(() => {
   if (!db) return []
   return [
     {
-      label: `DB: ${db.name}`,
+      icon: '📂',
+      label: db.name,
       children: [
         {
-          label: 'Tables (堆表空间)',
+          icon: '📋',
+          label: 'Tables',
           children: (db.tables || []).map((t) => ({
-            label: t.label || `${t.name} (.heap)`,
+            icon: '▪',
+            label: t.name,
+            badge: '.heap 独占',
             sql: `select * from ${t.name};`,
           })),
         },
         {
-          label: 'Indexes (B+ 根页 1)',
-          children: [{ label: '执行 show indexes from <table>;', sql: 'show tables;' }],
+          icon: '🌲',
+          label: 'Indexes',
+          children: [{ icon: '▪', label: 'show indexes', badge: 'Root: 1', sql: 'show indexes;' }],
         },
       ],
     },
   ]
 })
+
+function isNumericColumn(col) {
+  const cols = lastResult.value.columns || []
+  const rows = lastResult.value.rows || []
+  const i = cols.indexOf(col)
+  if (i < 0) return false
+  if (/^(id|age|count|num|payload|balance)$/i.test(col)) return true
+  if (!rows.length) return false
+  return rows.every((r) => /^-?\d+(\.\d+)?$/.test(String(r[i] ?? '').trim()))
+}
 
 const tableRows = computed(() => {
   const cols = lastResult.value.columns || []
@@ -348,48 +392,197 @@ onMounted(async () => {
 
 <style>
 * { box-sizing: border-box; }
-body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: #0f1419; color: #e6edf3; }
 #app { height: 100vh; }
-.app-root { display: flex; flex-direction: column; height: 100vh; }
+.app-root {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--bg-app);
+}
 .top-bar {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 10px 16px; background: #161b22; border-bottom: 1px solid #30363d;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  background: var(--bg-panel);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.8);
 }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
-.top-meta { display: flex; gap: 8px; flex-wrap: wrap; }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--text-primary);
+}
+.brand-icon { font-size: 18px; }
+.brand-text { letter-spacing: 0.02em; }
+.top-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.meta-chip {
+  font-size: 11px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: var(--bg-panel-elevated);
+  color: var(--text-secondary);
+}
+.meta-heap { color: #a5b4fc; }
+.meta-online { background: var(--success-bg); color: #86efac; }
+.meta-offline { background: var(--danger-bg); color: var(--danger); }
 .workspace {
-  flex: 1; display: grid;
-  grid-template-columns: 260px 1fr;
-  grid-template-rows: 1fr 1fr;
-  gap: 8px; padding: 8px; min-height: 0;
+  flex: 1;
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  grid-template-rows: minmax(280px, 1fr) minmax(240px, 1fr);
+  gap: 12px;
+  padding: 12px 16px 16px;
+  min-height: 0;
 }
-.panel { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 10px; overflow: auto; }
-.left-panel { grid-row: 1 / 3; display: flex; flex-direction: column; }
-.editor-panel { grid-column: 2; }
-.result-panel { grid-column: 2; min-height: 0; }
-.panel-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; color: #8b949e; }
-.catalog-title { display: flex; align-items: center; justify-content: space-between; }
-.panel-subtitle { font-size: 12px; color: #8b949e; margin: 12px 0 6px; }
-.sql-editor textarea { font-family: 'Consolas', 'Monaco', monospace; font-size: 13px; }
-.toolbar { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
-.bpm-box { margin-top: auto; padding-top: 12px; border-top: 1px solid #30363d; }
-.bpm-row { font-size: 12px; margin-bottom: 6px; }
-.bpm-hint { font-size: 11px; color: #8b949e; margin-top: 4px; }
-.clock-disk { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+.panel {
+  background: var(--bg-panel);
+  border: none;
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  overflow: auto;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.25);
+}
+.left-panel {
+  grid-row: 1 / 3;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.editor-panel {
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+}
+.result-panel {
+  grid-column: 2;
+  min-height: 0;
+}
+.panel-title {
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.catalog-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.catalog-tree {
+  flex: 1;
+  min-height: 120px;
+  margin-bottom: 8px;
+}
+.tree-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  padding: 2px 0;
+}
+.tree-icon { opacity: 0.9; font-size: 12px; }
+.tree-label { color: var(--text-primary); }
+.tree-badge {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(100, 116, 139, 0.25);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+.engine-monitor {
+  padding: 12px 0;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+}
+.monitor-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  padding: 4px 0;
+  color: var(--text-secondary);
+}
+.monitor-row b {
+  font-family: var(--font-mono);
+  color: var(--accent-cyan);
+  font-weight: 500;
+}
+.panel-subtitle {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin: 8px 0 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.toolbar {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.btn-run { font-weight: 600; }
+.btn-ghost {
+  --el-button-bg-color: var(--bg-panel-elevated);
+  --el-button-border-color: transparent;
+  --el-button-text-color: var(--text-secondary);
+}
+.bpm-box {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+}
+.bpm-row { font-size: 12px; margin-bottom: 8px; color: var(--text-secondary); }
+.bpm-row b { color: var(--text-primary); font-family: var(--font-mono); }
+.bpm-hint { font-size: 11px; color: var(--text-muted); margin-top: 6px; line-height: 1.5; }
+.clock-disk { display: flex; gap: 5px; margin-top: 10px; flex-wrap: wrap; }
 .clock-sector {
-  width: 18px; height: 18px; border-radius: 50%; background: #21262d; border: 1px solid #30363d;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #0f172a;
 }
-.clock-sector.active { background: #388bfd; box-shadow: 0 0 6px #388bfd; }
-.perf-banner {
-  display: flex; align-items: baseline; gap: 12px; padding: 10px 12px; margin-bottom: 8px;
-  border-radius: 6px; font-size: 14px;
+.clock-sector.active {
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent-glow);
 }
-.perf-banner.IndexScan { background: #12261e; border: 1px solid #238636; }
-.perf-banner.SeqScan { background: #2d1f12; border: 1px solid #d29922; }
-.perf-ms { font-size: 22px; font-weight: 700; }
-.msg-box pre { white-space: pre-wrap; font-size: 12px; color: #8b949e; }
-.raw-out { font-size: 11px; color: #8b949e; max-height: 240px; overflow: auto; }
-.compare-box { margin-top: 12px; }
-.btree-toolbar { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
-.btree-hint { font-size: 11px; color: #8b949e; margin-top: 8px; }
+.msg-box {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--bg-panel-elevated);
+  margin-bottom: 12px;
+}
+.msg-box pre {
+  white-space: pre-wrap;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  margin: 0;
+}
+.compare-box { margin-top: 14px; }
+.btree-toolbar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.btree-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 10px;
+  line-height: 1.5;
+}
+.btree-hint code {
+  font-family: var(--font-mono);
+  color: var(--accent-cyan);
+  background: rgba(6, 182, 212, 0.1);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.result-panel :deep(.el-tabs__content) {
+  padding-top: 4px;
+}
 </style>
