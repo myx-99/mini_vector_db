@@ -1,5 +1,9 @@
 #include <cstdio>
+#include <cstring>
+#include <iostream>
+#include <string>
 
+#include "common/minisql_runtime.h"
 #include "executor/execute_engine.h"
 #include "glog/logging.h"
 #include "parser/syntax_tree_printer.h"
@@ -16,7 +20,53 @@ void InitGoogleLog(char *argv) {
   FLAGS_logtostderr = true;
   FLAGS_colorlogtostderr = true;
   google::InitGoogleLogging(argv);
-  // LOG(INFO) << "glog started!";
+}
+
+static void Trim(std::string &s) {
+  while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ' || s.back() == '\t')) {
+    s.pop_back();
+  }
+  size_t i = 0;
+  while (i < s.size() && (s[i] == ' ' || s[i] == '\t')) i++;
+  if (i > 0) s.erase(0, i);
+}
+
+static dberr_t RunOneSql(ExecuteEngine &engine, const std::string &sql_in, TreeFileManagers *syntax_tree_file_mgr,
+                         uint32_t *syntax_tree_id) {
+  std::string sql = sql_in;
+  Trim(sql);
+  if (sql.empty()) return DB_SUCCESS;
+  if (sql.back() != ';') sql.push_back(';');
+
+  YY_BUFFER_STATE bp = yy_scan_string(sql.c_str());
+  if (bp == nullptr) {
+    LOG(ERROR) << "Failed to create yy buffer state.";
+    return DB_FAILED;
+  }
+  yy_switch_to_buffer(bp);
+  MinisqlParserInit();
+  yyparse();
+
+  if (MinisqlParserGetError()) {
+    std::cout << MinisqlParserGetErrorMessage() << std::endl;
+    MinisqlParserFinish();
+    yy_delete_buffer(bp);
+    yylex_destroy();
+    return DB_FAILED;
+  }
+
+  if (!g_minisql_batch_mode) {
+    std::cout << "[INFO] Sql syntax parse ok!\n";
+    SyntaxTreePrinter printer(MinisqlGetParserRootNode());
+    printer.PrintTree((*syntax_tree_file_mgr)[(*syntax_tree_id)++]);
+  }
+
+  auto result = engine.Execute(MinisqlGetParserRootNode());
+  MinisqlParserFinish();
+  yy_delete_buffer(bp);
+  yylex_destroy();
+  engine.ExecuteInformation(result);
+  return result;
 }
 
 void InputCommand(char *input, const int len) {
@@ -27,61 +77,41 @@ void InputCommand(char *input, const int len) {
   while ((ch = getchar()) != ';') {
     input[i++] = ch;
   }
-  input[i] = ch;  // ;
-  getchar();      // remove enter
+  input[i] = ch;
+  getchar();
 }
 
 int main(int argc, char **argv) {
   InitGoogleLog(argv[0]);
-  // command buffer
-  const int buf_size = 1024;
-  char cmd[buf_size];
-  // executor engine
   ExecuteEngine engine;
-  // for print syntax tree
   TreeFileManagers syntax_tree_file_mgr("syntax_tree_");
   uint32_t syntax_tree_id = 0;
 
-  while (1) {
-    // read from buffer
+  if (argc >= 2 && strcmp(argv[1], "-q") == 0) {
+    g_minisql_batch_mode = true;
+    for (int i = 2; i < argc; i++) {
+      if (RunOneSql(engine, argv[i], &syntax_tree_file_mgr, &syntax_tree_id) == DB_QUIT) break;
+    }
+    return 0;
+  }
+
+  if (argc >= 2 && (strcmp(argv[1], "--batch") == 0 || strcmp(argv[1], "-b") == 0)) {
+    g_minisql_batch_mode = true;
+    std::string line;
+    line.reserve(8192);
+    while (std::getline(std::cin, line)) {
+      Trim(line);
+      if (line.empty()) continue;
+      if (RunOneSql(engine, line, &syntax_tree_file_mgr, &syntax_tree_id) == DB_QUIT) break;
+    }
+    return 0;
+  }
+
+  const int buf_size = 8192;
+  char cmd[buf_size];
+  while (true) {
     InputCommand(cmd, buf_size);
-    // create buffer for sql input
-    YY_BUFFER_STATE bp = yy_scan_string(cmd);
-    if (bp == nullptr) {
-      LOG(ERROR) << "Failed to create yy buffer state." << std::endl;
-      exit(1);
-    }
-    yy_switch_to_buffer(bp);
-
-    // init parser module
-    MinisqlParserInit();
-
-    // parse
-    yyparse();
-
-    // parse result handle
-    if (MinisqlParserGetError()) {
-      // error
-      printf("%s\n", MinisqlParserGetErrorMessage());
-    } else {
-      // Comment them out if you don't need to debug the syntax tree
-      printf("[INFO] Sql syntax parse ok!\n");
-      SyntaxTreePrinter printer(MinisqlGetParserRootNode());
-      printer.PrintTree(syntax_tree_file_mgr[syntax_tree_id++]);
-    }
-
-    auto result = engine.Execute(MinisqlGetParserRootNode());
-
-    // clean memory after parse
-    MinisqlParserFinish();
-    yy_delete_buffer(bp);
-    yylex_destroy();
-
-    // quit condition
-    engine.ExecuteInformation(result);
-    if (result == DB_QUIT) {
-      break;
-    }
+    if (RunOneSql(engine, cmd, &syntax_tree_file_mgr, &syntax_tree_id) == DB_QUIT) break;
   }
   return 0;
 }

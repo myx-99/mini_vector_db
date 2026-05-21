@@ -11,8 +11,10 @@
 #include <cctype>
 #include <fstream>
 
+#include "common/minisql_runtime.h"
 #include "common/result_writer.h"
 #include "record/column.h"
+#include "recovery/log_rec.h"
 
 extern "C" {
 int yyparse(void);
@@ -37,18 +39,16 @@ ExecuteEngine::ExecuteEngine() {
     mkdir("./databases", 0777);
     dir = opendir(path);
   }
-  /** When you have completed all the code for
-   *  the test, run it using main.cpp and uncomment
-   *  this part of the code.
   struct dirent *stdir;
-  while((stdir = readdir(dir)) != nullptr) {
-    if( strcmp( stdir->d_name , "." ) == 0 ||
-        strcmp( stdir->d_name , "..") == 0 ||
-        stdir->d_name[0] == '.')
+  while ((stdir = readdir(dir)) != nullptr) {
+    if (strcmp(stdir->d_name, ".") == 0 || strcmp(stdir->d_name, "..") == 0 || stdir->d_name[0] == '.') {
       continue;
+    }
+    if (strstr(stdir->d_name, ".heap") != nullptr || strchr(stdir->d_name, '.') != nullptr) {
+      continue;
+    }
     dbs_[stdir->d_name] = new DBStorageEngine(stdir->d_name, false);
   }
-   **/
   closedir(dir);
 }
 
@@ -212,9 +212,14 @@ dberr_t ExecuteEngine::Execute(pSyntaxNode ast) {
     writer.EndInformation(result_set.size(), duration_time, false);
   }
   std::cout << writer.stream_.rdbuf();
+  if (g_minisql_batch_mode && (planner.plan_->GetType() == PlanType::SeqScan || planner.plan_->GetType() == PlanType::IndexScan)) {
+    const char *plan_name = planner.plan_->GetType() == PlanType::IndexScan ? "IndexScan" : "SeqScan";
+    lsn_t lsn = LogRec::next_lsn_;
+    std::cout << "@@MINISQL plan=" << plan_name << " ms=" << static_cast<int>(duration_time) << " rows="
+              << result_set.size() << " lsn=" << lsn << "@@\n";
+  }
   // todo:: use shared_ptr for schema
-  if (ast->type_ == kNodeSelect)
-      delete planner.plan_->OutputSchema();
+  if (ast->type_ == kNodeSelect) delete planner.plan_->OutputSchema();
   return DB_SUCCESS;
 }
 
