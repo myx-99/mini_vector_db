@@ -18,7 +18,10 @@
     <div class="workspace">
       <!-- 左侧 Catalog -->
       <aside class="panel left-panel">
-        <div class="panel-title">数据库架构 (Catalog)</div>
+        <div class="panel-title catalog-title">
+          <span>数据库架构 (Catalog)</span>
+          <el-button size="small" text type="primary" :loading="catalogLoading" @click="loadCatalog">刷新</el-button>
+        </div>
         <el-select v-model="currentDb" placeholder="选择数据库" size="small" style="width:100%;margin-bottom:8px" @change="loadCatalog">
           <el-option v-for="db in catalog.databases" :key="db.name" :label="db.name" :value="db.name" />
         </el-select>
@@ -125,6 +128,7 @@ import BptreeChart from './components/BptreeChart.vue'
 import { executeSql, explainSql, execfileSql, getBtree, getCatalog, getMetricsConfig, health } from './api/client.js'
 
 const catalog = ref({ databases: [] })
+const catalogLoading = ref(false)
 const currentDb = ref('')
 const sqlText = ref('show tables;')
 const running = ref(false)
@@ -182,13 +186,19 @@ const tableRows = computed(() => {
 })
 
 async function loadCatalog() {
+  catalogLoading.value = true
   try {
     catalog.value = await getCatalog()
-    if (!currentDb.value && catalog.value.databases?.length) {
-      currentDb.value = catalog.value.databases[0].name
+    const names = catalog.value.databases?.map((d) => d.name) || []
+    if (!currentDb.value && names.length) {
+      currentDb.value = names[0]
+    } else if (currentDb.value && names.length && !names.includes(currentDb.value)) {
+      currentDb.value = names[0]
     }
   } catch (e) {
     ElMessage.warning('无法加载目录: ' + e.message)
+  } finally {
+    catalogLoading.value = false
   }
 }
 
@@ -196,8 +206,21 @@ function onTreeClick(node) {
   if (node.sql) sqlText.value = node.sql
 }
 
+const BTREE_DEMO_SQL = `drop table users;
+create table users (id int unique, name char(32), age int, primary key(id));
+insert into users values (1, "Alice", 22);
+insert into users values (2, "Bob", 18);
+select * from users;`
+
+function splitStatements(text) {
+  return text
+    .split(';')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0 && !s.startsWith('--'))
+}
+
 function insertSample() {
-  sqlText.value = `select * from users where age > 20;`
+  sqlText.value = BTREE_DEMO_SQL
 }
 
 async function runExplain() {
@@ -235,19 +258,36 @@ async function loadBtree() {
 
 async function runSql() {
   if (!sqlText.value.trim()) return
+  const stmts = splitStatements(sqlText.value)
+  if (!stmts.length) return
   running.value = true
   try {
-    const res = await executeSql(sqlText.value, currentDb.value || null)
-    lastResult.value = res
-    if (res.plan === 'SeqScan' && res.elapsed_ms) seqTime.value = res.elapsed_ms
-    if (res.plan === 'IndexScan' && res.elapsed_ms) idxTime.value = res.elapsed_ms
+    let ok = 0
+    for (const stmt of stmts) {
+      const res = await executeSql(`${stmt};`, currentDb.value || null)
+      lastResult.value = res
+      if (res.plan === 'SeqScan' && res.elapsed_ms) seqTime.value = res.elapsed_ms
+      if (res.plan === 'IndexScan' && res.elapsed_ms) idxTime.value = res.elapsed_ms
+      if (!res.ok) {
+        ElMessage.error(res.message || `失败: ${stmt}`)
+        return
+      }
+      ok += 1
+    }
     if (seqTime.value && idxTime.value) {
       const speedup = (seqTime.value / Math.max(idxTime.value, 0.001)).toFixed(1)
       compareNote.value = `索引加速对比：全表 ${seqTime.value} ms → 索引 ${idxTime.value} ms（约 ${speedup}x）`
     }
     clockHand.value = (clockHand.value + 1) % 10
-    if (!res.ok) ElMessage.error(res.message || '执行失败，见原始输出')
-    else ElMessage.success(`完成 · ${res.elapsed_ms} ms · ${res.plan || 'DML'}`)
+    ElMessage.success(`已执行 ${ok} 条 SQL · ${lastResult.value.elapsed_ms ?? '-'} ms · ${lastResult.value.plan || 'DML'}`)
+    const createdDb = stmts.map((s) => s.match(/create\s+database\s+(\w+)/i)?.[1]).find(Boolean)
+    if (createdDb) currentDb.value = createdDb
+    await loadCatalog()
+    if (stmts.some((s) => /create\s+table\s+users/i.test(s))) {
+      btreeTable.value = 'users'
+      btreeIndex.value = ''
+      await loadBtree()
+    }
   } catch (e) {
     ElMessage.error(e.response?.data?.detail || e.message)
   } finally {
@@ -258,13 +298,38 @@ async function runSql() {
 async function onExecfile(uploadFile) {
   const file = uploadFile?.raw
   if (!file) return
+  if (!currentDb.value) {
+    ElMessage.warning('请先在左侧 Catalog 选择数据库（如 school）')
+    return
+  }
   running.value = true
+  const loading = ElMessage.info({
+    message: `正在 execfile「${file.name}」，大批量脚本可能需要 1～5 分钟，请勿关闭页面…`,
+    duration: 0,
+  })
   try {
     lastResult.value = await execfileSql(file, currentDb.value || null)
+    await loadCatalog()
+    if (!lastResult.value.ok) {
+      ElMessage.error(lastResult.value.message || 'execfile 执行失败，见结果区原始输出')
+      return
+    }
+    if (/btree_demo/i.test(file.name)) {
+      btreeTable.value = 'btree_demo'
+      btreeIndex.value = ''
+      await loadBtree()
+    }
     ElMessage.success('execfile 执行完成')
   } catch (e) {
-    ElMessage.error(e.message)
+    const detail = e.response?.data?.detail
+    const msg = e.code === 'ECONNABORTED'
+      ? '请求超时：请用 demo-btree-medium.sql，或先在 VM 上 git pull 并重启 API'
+      : (e.message === 'Network Error'
+        ? '网络错误：API 未启动、IP 错误、或旧 API 超时崩溃。VM 执行 fuser -k 8000/tcp 后 bash backend/start-api.sh'
+        : (detail || e.message))
+    ElMessage.error(typeof msg === 'string' ? msg : JSON.stringify(msg))
   } finally {
+    loading.close?.()
     running.value = false
   }
 }
@@ -303,6 +368,7 @@ body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: #0
 .editor-panel { grid-column: 2; }
 .result-panel { grid-column: 2; min-height: 0; }
 .panel-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; color: #8b949e; }
+.catalog-title { display: flex; align-items: center; justify-content: space-between; }
 .panel-subtitle { font-size: 12px; color: #8b949e; margin: 12px 0 6px; }
 .sql-editor textarea { font-family: 'Consolas', 'Monaco', monospace; font-size: 13px; }
 .toolbar { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }

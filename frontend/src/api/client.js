@@ -43,6 +43,7 @@ export async function execfileSql(file, database) {
   const { data } = await api.post('/api/sql/execfile', form, {
     params: database ? { database } : {},
     headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 600000,
   })
   return data
 }

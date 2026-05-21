@@ -5,6 +5,7 @@ MiniSQL Web API — run on Ubuntu VM inside project root:
   uvicorn backend.main:app --host 0.0.0.0 --port 8000
 """
 import os
+import subprocess
 import tempfile
 from pathlib import Path
 from typing import Optional
@@ -37,6 +38,7 @@ class SqlRequest(BaseModel):
 @app.on_event("startup")
 def startup() -> None:
     DATABASES_DIR.mkdir(exist_ok=True)
+    (ROOT / "tmp").mkdir(exist_ok=True)
     try:
         bridge.start()
     except FileNotFoundError:
@@ -88,16 +90,21 @@ def execute_sql(req: SqlRequest):
 
 @app.post("/api/sql/execfile")
 async def execfile_sql(database: Optional[str] = None, file: UploadFile = File(...)):
-    suffix = Path(file.filename or "script.sql").suffix or ".sql"
-    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix, dir=ROOT / "tmp") as tmp:
-        (ROOT / "tmp").mkdir(exist_ok=True)
-        content = await file.read()
-        tmp.write(content)
-        tmp_path = Path(tmp.name)
+    if not database:
+        raise HTTPException(400, "请先在请求参数中指定 database=school")
     try:
-        return bridge.execute_file(tmp_path, database=database)
-    finally:
-        tmp_path.unlink(missing_ok=True)
+        raw = await file.read()
+        script = raw.decode("utf-8", errors="replace")
+        return bridge.execute_script(script, database=database, timeout_sec=600)
+    except FileNotFoundError as e:
+        raise HTTPException(503, str(e)) from e
+    except subprocess.TimeoutExpired as e:
+        raise HTTPException(
+            504,
+            "脚本执行超时（>10分钟）。请改用 scripts/demo-btree-medium.sql 或在 VM 上 --batch 执行。",
+        ) from e
+    except Exception as e:
+        raise HTTPException(500, str(e)) from e
 
 
 @app.post("/api/sql/restart")
