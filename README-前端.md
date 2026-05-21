@@ -10,17 +10,24 @@
 ```bash
 cd ~/minisql
 git pull
-mkdir -p build && cd build
-cmake .. && make -j$(nproc)
+cd build && cmake .. && make -j$(nproc)
+./bin/main -q "show databases;"   # 应输出 Empty set，无 minisql >
 
-# 验证批处理模式
-./bin/main -q "show databases;"
-
-# 启动 API（项目根目录）
+# 启动 API（保持此终端不要关）
 cd ~/minisql
-pip3 install -r backend/requirements.txt
-export MINISQL_BIN=~/minisql/build/bin/main
-python3 -m uvicorn backend.main:app --host 0.0.0.0 --port 8000
+bash backend/start-api.sh
+```
+
+**另开终端**测试（必须有 JSON 输出，若为空说明 API 没启动）：
+
+```bash
+curl http://127.0.0.1:8000/api/health
+curl -X POST http://127.0.0.1:8000/api/sql/execute \
+  -H "Content-Type: application/json" \
+  -d '{"sql":"create database school;"}'
+curl -X POST http://127.0.0.1:8000/api/sql/execute \
+  -H "Content-Type: application/json" \
+  -d '{"sql":"show databases;"}'
 ```
 
 记下 VM IP：`hostname -I | awk '{print $1}'`
