@@ -1,8 +1,6 @@
 """Parse MiniSQL ASCII table output into structured data."""
-from __future__ import annotations
-
 import re
-from typing import Any
+from typing import Any, Dict, List, Optional
 
 METRICS_RE = re.compile(
     r"@@MINISQL\s+plan=(\w+)\s+ms=(\d+)\s+rows=(\d+)\s+lsn=(\d+)\s*@@"
@@ -10,7 +8,7 @@ METRICS_RE = re.compile(
 INFO_RE = re.compile(r"^\[INFO\].*$", re.MULTILINE)
 
 
-def parse_metrics(text: str) -> dict[str, Any] | None:
+def parse_metrics(text: str) -> Optional[Dict[str, Any]]:
     m = METRICS_RE.search(text)
     if not m:
         return None
@@ -33,7 +31,7 @@ def strip_noise(text: str) -> str:
     return "\n".join(lines)
 
 
-def parse_table_output(text: str) -> dict[str, Any]:
+def parse_table_output(text: str) -> Dict[str, Any]:
     """Parse bordered table (+---+ / | col |) or status lines."""
     clean = strip_noise(text)
     metrics = parse_metrics(text)
@@ -87,12 +85,12 @@ def parse_table_output(text: str) -> dict[str, Any]:
             "row_count": 0,
         }
 
-    def split_row(row_line: str) -> list[str]:
+    def split_row(row_line: str) -> List[str]:
         parts = [p.strip() for p in row_line.strip("|").split("|")]
         return parts
 
     columns = split_row(lines[header_idx])
-    data_rows: list[list[str]] = []
+    data_rows = []  # type: List[List[str]]
     for ln in lines[header_idx + 2 :]:
         if ln.startswith("+"):
             break

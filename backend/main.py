@@ -4,11 +4,10 @@ MiniSQL Web API — run on Ubuntu VM inside project root:
   export MINISQL_BIN=~/minisql/build/bin/main
   uvicorn backend.main:app --host 0.0.0.0 --port 8000
 """
-from __future__ import annotations
-
 import os
 import tempfile
 from pathlib import Path
+from typing import Optional
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -32,7 +31,7 @@ app.add_middleware(
 
 class SqlRequest(BaseModel):
     sql: str
-    database: str | None = None
+    database: Optional[str] = None
 
 
 @app.on_event("startup")
@@ -88,7 +87,7 @@ def execute_sql(req: SqlRequest):
 
 
 @app.post("/api/sql/execfile")
-async def execfile_sql(database: str | None = None, file: UploadFile = File(...)):
+async def execfile_sql(database: Optional[str] = None, file: UploadFile = File(...)):
     suffix = Path(file.filename or "script.sql").suffix or ".sql"
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix, dir=ROOT / "tmp") as tmp:
         (ROOT / "tmp").mkdir(exist_ok=True)

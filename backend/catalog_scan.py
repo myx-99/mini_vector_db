@@ -1,14 +1,13 @@
 """Scan ./databases for catalog tree without extra C++ APIs."""
-from __future__ import annotations
-
 from pathlib import Path
+from typing import Dict
 
 
 def scan_catalog(databases_dir: Path) -> dict:
     if not databases_dir.exists():
         return {"databases": []}
 
-    dbs: dict[str, dict] = {}
+    dbs = {}  # type: Dict[str, dict]
     for p in sorted(databases_dir.iterdir()):
         name = p.name
         if name.startswith("."):

@@ -1,17 +1,15 @@
 """MiniSQL subprocess bridge (one-shot -q mode, reliable for HTTP)."""
-from __future__ import annotations
-
 import os
 import subprocess
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Dict, Optional
 
 from backend.parsers.table_output import parse_table_output
 
 
 class MinisqlBridge:
-    def __init__(self, minisql_bin: str | None = None, workdir: str | None = None):
+    def __init__(self, minisql_bin: Optional[str] = None, workdir: Optional[str] = None):
         root = Path(__file__).resolve().parent.parent
         self.workdir = Path(workdir or root)
         self.bin = Path(
@@ -29,7 +27,7 @@ class MinisqlBridge:
     def stop(self) -> None:
         pass
 
-    def execute(self, sql: str, database: str | None = None) -> dict[str, Any]:
+    def execute(self, sql: str, database: Optional[str] = None) -> Dict[str, Any]:
         self.start()
         args = [str(self.bin), "-q"]
         if database:
@@ -81,7 +79,7 @@ class MinisqlBridge:
             },
         }
 
-    def execute_file(self, path: Path, database: str | None = None) -> dict[str, Any]:
+    def execute_file(self, path: Path, database: Optional[str] = None) -> Dict[str, Any]:
         return self.execute(f'execfile "{path.as_posix()}";', database=database)
 
 
