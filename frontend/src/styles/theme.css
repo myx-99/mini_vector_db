@@ -1,28 +1,65 @@
-/* MiniSQL Console — industrial dark IDE theme */
-:root {
-  --bg-app: #0f172a;
-  --bg-panel: #1e293b;
-  --bg-panel-elevated: #24334d;
-  --bg-input: #1a2332;
-  --accent: #3b82f6;
-  --accent-cyan: #06b6d4;
-  --accent-glow: rgba(59, 130, 246, 0.35);
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --success: #22c55e;
-  --success-bg: rgba(34, 197, 94, 0.12);
-  --warn: #f59e0b;
-  --warn-bg: rgba(245, 158, 11, 0.12);
-  --danger: #f87171;
-  --danger-bg: rgba(248, 113, 113, 0.1);
-  --radius: 8px;
-  --font-ui: 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
-}
+/* MiniSQL Console — neutral carbon dark OR warm cream light (no blue-tinted slate) */
 
+/* ── Carbon black (default) ── */
 html.dark {
   color-scheme: dark;
+  --bg-app: #121214;
+  --bg-panel: #1a1a1e;
+  --bg-panel-elevated: #26262b;
+  --bg-input: #161618;
+  --bg-inset: #0e0e10;
+  --accent: #3b82f6;
+  --accent-cyan: #22d3ee;
+  --accent-glow: rgba(59, 130, 246, 0.35);
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --hover-bg: rgba(255, 255, 255, 0.06);
+  --hover-accent: rgba(59, 130, 246, 0.12);
+  --success: #22c55e;
+  --success-bg: rgba(34, 197, 94, 0.14);
+  --warn: #f59e0b;
+  --warn-bg: rgba(245, 158, 11, 0.14);
+  --danger: #fca5a5;
+  --danger-deep: #dc2626;
+  --danger-bg: rgba(248, 113, 113, 0.12);
+  --shadow-panel: 0 4px 24px rgba(0, 0, 0, 0.45);
+  --shadow-bar: 0 1px 0 rgba(0, 0, 0, 0.5);
+}
+
+/* ── Cream / milk white light ── */
+html.theme-cream {
+  color-scheme: light;
+  --bg-app: #f5f3ef;
+  --bg-panel: #faf9f6;
+  --bg-panel-elevated: #ebe8e2;
+  --bg-input: #ffffff;
+  --bg-inset: #e8e5de;
+  --accent: #2563eb;
+  --accent-cyan: #0891b2;
+  --accent-glow: rgba(37, 99, 235, 0.2);
+  --text-primary: #1c1917;
+  --text-secondary: #57534e;
+  --text-muted: #78716c;
+  --hover-bg: rgba(0, 0, 0, 0.04);
+  --hover-accent: rgba(37, 99, 235, 0.08);
+  --success: #16a34a;
+  --success-bg: rgba(22, 163, 74, 0.1);
+  --warn: #d97706;
+  --warn-bg: rgba(217, 119, 6, 0.1);
+  --danger: #b91c1c;
+  --danger-deep: #991b1b;
+  --danger-bg: rgba(185, 28, 28, 0.08);
+  --shadow-panel: 0 2px 16px rgba(28, 25, 23, 0.06);
+  --shadow-bar: 0 1px 0 rgba(28, 25, 23, 0.08);
+}
+
+:root {
+  --radius: 8px;
+  --radius-lg: 10px;
+  --font-ui: 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  --space-panel: 16px;
 }
 
 body {
@@ -32,81 +69,190 @@ body {
   color: var(--text-primary);
 }
 
-/* Element Plus dark overrides */
-html.dark .el-select__wrapper,
-html.dark .el-input__wrapper {
-  background-color: var(--bg-input) !important;
-  box-shadow: none !important;
-  border-radius: var(--radius);
+html.dark .el-tabs__nav-wrap::after,
+html.theme-cream .el-tabs__nav-wrap::after {
+  background-color: transparent !important;
 }
 
-html.dark .el-tree {
+html.dark .el-select__wrapper,
+html.dark .el-input__wrapper,
+html.theme-cream .el-select__wrapper,
+html.theme-cream .el-input__wrapper {
+  background-color: var(--bg-input) !important;
+  box-shadow: none !important;
+  border: none !important;
+  border-radius: var(--radius);
+  padding: 4px 12px;
+}
+
+html.dark .el-tree,
+html.theme-cream .el-tree {
   background: transparent;
   color: var(--text-primary);
 }
 
-html.dark .el-tree-node__content:hover {
-  background: rgba(59, 130, 246, 0.12);
+html.dark .el-tree-node__content,
+html.theme-cream .el-tree-node__content {
+  border-radius: 6px;
+  padding: 4px 8px;
+  margin: 2px 0;
 }
 
-html.dark .el-tabs__header {
-  margin-bottom: 12px;
+html.dark .el-tree-node__content:hover,
+html.theme-cream .el-tree-node__content:hover {
+  background: var(--hover-bg);
 }
 
-html.dark .el-tabs__item {
+html.dark .el-tree-node.is-current > .el-tree-node__content {
+  background: var(--hover-accent);
+  color: var(--accent-cyan);
+}
+
+html.theme-cream .el-tree-node.is-current > .el-tree-node__content {
+  background: var(--hover-accent);
+  color: var(--accent);
+}
+
+html.dark .el-tabs__item,
+html.theme-cream .el-tabs__item {
   color: var(--text-secondary);
   font-size: 13px;
+  padding: 0 16px;
 }
 
 html.dark .el-tabs__item.is-active {
   color: var(--accent-cyan);
+  font-weight: 600;
 }
 
-html.dark .el-tabs__active-bar {
+html.theme-cream .el-tabs__item.is-active {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+html.dark .el-tabs__active-bar,
+html.theme-cream .el-tabs__active-bar {
   background-color: var(--accent);
+  height: 2px;
+  border-radius: 2px;
 }
 
-html.dark .el-table {
+html.dark .el-table,
+html.theme-cream .el-table {
   --el-table-bg-color: var(--bg-panel);
   --el-table-tr-bg-color: var(--bg-panel);
-  --el-table-header-bg-color: #0f172a;
-  --el-table-row-hover-bg-color: rgba(59, 130, 246, 0.08);
+  --el-table-header-bg-color: var(--bg-inset);
+  --el-table-row-hover-bg-color: var(--hover-accent);
   --el-table-border-color: transparent;
   font-family: var(--font-mono);
   font-size: 12px;
+  border-radius: var(--radius);
+  overflow: hidden;
 }
 
-html.dark .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
-  background: var(--bg-panel-elevated);
+html.dark .result-grid .el-table__cell,
+html.theme-cream .result-grid .el-table__cell {
+  padding: 12px 16px !important;
 }
 
-html.dark .el-table th.el-table__cell {
+html.dark .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell,
+html.theme-cream .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+  background: var(--bg-panel-elevated) !important;
+}
+
+html.dark .el-table th.el-table__cell,
+html.theme-cream .el-table th.el-table__cell {
   font-weight: 600;
   color: var(--text-secondary);
-  text-align: center;
+  background: var(--bg-inset) !important;
+  padding: 14px 16px !important;
+  border-bottom: none !important;
 }
 
-html.dark .el-button {
+html.dark .el-table td.el-table__cell,
+html.theme-cream .el-table td.el-table__cell {
+  border-bottom: none !important;
+}
+
+html.dark .el-table .col-num .cell,
+html.theme-cream .el-table .col-num .cell {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+html.dark .el-button,
+html.theme-cream .el-button {
   border-radius: var(--radius);
+  border: none;
+  padding: 8px 16px;
 }
 
-html.dark .el-button--primary {
+html.dark .el-button--primary,
+html.theme-cream .el-button--primary {
   --el-button-bg-color: var(--accent);
-  --el-button-border-color: var(--accent);
+  --el-button-border-color: transparent;
+  --el-button-hover-bg-color: #2563eb;
 }
 
 html.dark .el-descriptions {
-  --el-descriptions-item-bordered-label-background: #0f172a;
+  --el-descriptions-item-bordered-label-background: var(--bg-inset);
+  --el-border-color: transparent;
 }
 
-html.dark .el-empty__description {
+html.theme-cream .el-descriptions {
+  --el-descriptions-item-bordered-label-background: var(--bg-inset);
+  --el-border-color: transparent;
+}
+
+html.dark .el-empty__description,
+html.theme-cream .el-empty__description {
   color: var(--text-muted);
 }
 
-html.dark .el-progress-bar__outer {
-  background: #0f172a;
+html.dark .el-progress-bar__outer,
+html.theme-cream .el-progress-bar__outer {
+  background: var(--bg-inset);
+  border-radius: 6px;
 }
 
-html.dark .el-tag {
+html.dark .el-progress-bar__inner,
+html.theme-cream .el-progress-bar__inner {
   border-radius: 6px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-cyan));
+}
+
+html.dark .el-alert--error {
+  background: var(--danger-bg) !important;
+  border: none;
+  border-radius: var(--radius);
+}
+
+html.theme-cream .el-alert--error {
+  background: var(--danger-bg) !important;
+  border: none;
+  border-radius: var(--radius);
+}
+
+/* Theme toggle chips */
+.theme-switch {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius);
+  background: var(--bg-inset);
+}
+.theme-switch button {
+  border: none;
+  cursor: pointer;
+  font-size: 11px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+}
+.theme-switch button.active {
+  background: var(--bg-panel-elevated);
+  color: var(--text-primary);
+  font-weight: 600;
 }

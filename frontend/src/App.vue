@@ -12,6 +12,10 @@
         <span class="meta-chip" :class="healthOk ? 'meta-online' : 'meta-offline'">
           {{ healthOk ? '🟢 API Connected' : '🔴 API Offline' }}
         </span>
+        <div class="theme-switch" title="背景：碳黑 / 奶白">
+          <button type="button" :class="{ active: uiTheme === 'carbon' }" @click="setUiTheme('carbon')">碳黑</button>
+          <button type="button" :class="{ active: uiTheme === 'cream' }" @click="setUiTheme('cream')">奶白</button>
+        </div>
       </div>
     </header>
 
@@ -19,7 +23,7 @@
       <!-- 左侧 Catalog -->
       <aside class="panel left-panel">
         <div class="panel-title catalog-title">
-          <span>数据库架构 (Catalog)</span>
+          <span>📁 Catalog Browser</span>
           <el-button size="small" text type="primary" :loading="catalogLoading" @click="loadCatalog">刷新</el-button>
         </div>
         <el-select v-model="currentDb" placeholder="选择数据库" size="small" style="width:100%;margin-bottom:8px" @change="loadCatalog">
@@ -46,6 +50,7 @@
           <div class="monitor-row"><span>Replacer</span><b>{{ metricsConfig.replacer || 'CLOCK' }}</b></div>
           <div class="monitor-row"><span>LSN</span><b>#{{ lastResult.metrics?.lsn ?? '—' }}</b></div>
           <div class="monitor-row"><span>Root Page</span><b>{{ metricsConfig.index_roots_page_id ?? 1 }}</b></div>
+          <div class="monitor-row"><span>Txn Status</span><b>{{ txnStatus }}</b></div>
         </div>
         <div class="bpm-box">
           <div class="panel-subtitle">📥 Buffer Pool</div>
@@ -69,27 +74,32 @@
 
       <!-- 右上 SQL -->
       <section class="panel editor-panel">
-        <div class="panel-title">⚡ SQL Editor</div>
-        <MonacoSqlEditor v-model="sqlText" />
+        <div class="panel-title">⚡ SQL Editor <span class="panel-sub">Monaco · vs-dark</span></div>
+        <MonacoSqlEditor v-model="sqlText" class="editor-grow" :light="uiTheme === 'cream'" />
         <div class="toolbar">
           <el-button type="primary" class="btn-run" :icon="VideoPlay" :loading="running" @click="runSql">
-            Run
+            ▶ Run Selection
           </el-button>
-          <el-button class="btn-ghost" :icon="Document" :loading="running" @click="runExplain">Explain</el-button>
+          <el-button class="btn-ghost" :icon="Document" :loading="running" @click="runExplain">📑 Explain</el-button>
           <el-upload :show-file-list="false" :auto-upload="false" accept=".sql,.txt" @change="onExecfile">
-            <el-button class="btn-ghost" :icon="FolderOpened">execfile</el-button>
+            <el-button class="btn-ghost" :icon="FolderOpened">📂 execfile</el-button>
           </el-upload>
-          <el-button class="btn-ghost" @click="sqlText = ''">Clear</el-button>
+          <el-button class="btn-ghost" @click="sqlText = ''">🗑 Clear</el-button>
           <el-button class="btn-ghost" @click="insertSample">Sample</el-button>
         </div>
         <MetricsBar :result="lastResult" />
+        <VolcanoPlan :plan="lastResult.plan" :explain="lastResult.metrics?.explain" :sql="sqlText" />
       </section>
 
       <!-- 右下结果 -->
       <section class="panel result-panel">
         <el-tabs v-model="resultTab">
           <el-tab-pane label="📋 Results" name="table">
-            <div v-if="lastResult.message && !lastResult.rows?.length" class="msg-box">
+            <div
+              v-if="lastResult.message && !lastResult.rows?.length"
+              class="msg-box"
+              :class="{ 'msg-error': lastResult.ok === false }"
+            >
               <pre>{{ lastResult.message }}</pre>
             </div>
             <el-table
@@ -97,23 +107,25 @@
               :data="tableRows"
               stripe
               size="small"
-              max-height="260"
+              max-height="280"
               class="result-grid"
             >
               <el-table-column
                 v-for="col in lastResult.columns"
                 :key="col"
                 :prop="col"
-                :label="col"
+                :label="columnHeader(col)"
+                :class-name="isNumericColumn(col) ? 'col-num' : ''"
                 :align="isNumericColumn(col) ? 'right' : 'left'"
-                :header-align="isNumericColumn(col) ? 'right' : 'left'"
+                :header-align="isNumericColumn(col) ? 'right' : 'center'"
               />
             </el-table>
             <el-empty v-if="!lastResult.columns?.length && !lastResult.message" description="执行 SQL 后显示结果" />
           </el-tab-pane>
 
           <el-tab-pane label="📊 Engine" name="metrics">
-            <el-descriptions :column="2" border size="small">
+            <VolcanoPlan :plan="lastResult.plan" :explain="lastResult.metrics?.explain" :sql="sqlText" />
+            <el-descriptions :column="2" border size="small" class="engine-desc">
               <el-descriptions-item label="执行计划">{{ lastResult.plan || '-' }}</el-descriptions-item>
               <el-descriptions-item label="耗时">{{ lastResult.elapsed_ms ?? '-' }} ms</el-descriptions-item>
               <el-descriptions-item label="影响行数">{{ lastResult.row_count ?? 0 }}</el-descriptions-item>
@@ -154,17 +166,38 @@ import { Document, FolderOpened, VideoPlay } from '@element-plus/icons-vue'
 import MonacoSqlEditor from './components/MonacoSqlEditor.vue'
 import BptreeChart from './components/BptreeChart.vue'
 import MetricsBar from './components/MetricsBar.vue'
+import VolcanoPlan from './components/VolcanoPlan.vue'
 import { executeSql, explainSql, execfileSql, getBtree, getCatalog, getMetricsConfig, health } from './api/client.js'
 
 const catalog = ref({ databases: [] })
 const catalogLoading = ref(false)
 const currentDb = ref('')
-const sqlText = ref('show tables;')
+const sqlText = ref(`-- IndexScan vs SeqScan demo
+select name, age from users where id = 1;
+select name, age from users where age > 20;`)
+const indexList = ref([])
 const running = ref(false)
 const resultTab = ref('table')
 const lastResult = ref({})
 const metricsConfig = ref({ replacer: 'CLOCK', buffer_pool_size: 20480 })
 const healthOk = ref(false)
+const uiTheme = ref(localStorage.getItem('minisql-ui-theme') || 'carbon')
+
+function applyUiTheme(name) {
+  const root = document.documentElement
+  root.classList.remove('dark', 'theme-cream')
+  if (name === 'cream') {
+    root.classList.add('theme-cream')
+  } else {
+    root.classList.add('dark')
+  }
+  localStorage.setItem('minisql-ui-theme', name)
+}
+
+function setUiTheme(name) {
+  uiTheme.value = name
+  applyUiTheme(name)
+}
 const compareNote = ref('')
 const clockHand = ref(0)
 const seqTime = ref(null)
@@ -173,6 +206,12 @@ const btreeTable = ref('users')
 const btreeIndex = ref('')
 const btreeData = ref(null)
 const btreeLoading = ref(false)
+
+const txnStatus = computed(() => {
+  if (lastResult.value.metrics?.explain) return 'EXPLAIN'
+  if (running.value) return 'Running'
+  return 'Active'
+})
 
 const bpmUsage = computed(() => {
   const pool = metricsConfig.value.buffer_pool_size || 20480
@@ -195,19 +234,50 @@ const treeData = computed(() => {
           children: (db.tables || []).map((t) => ({
             icon: '▪',
             label: t.name,
-            badge: '.heap 独占',
+            badge: '[.heap]',
             sql: `select * from ${t.name};`,
           })),
         },
         {
           icon: '🌲',
           label: 'Indexes',
-          children: [{ icon: '▪', label: 'show indexes', badge: 'Root: 1', sql: 'show indexes;' }],
+          children: indexChildren.value,
         },
       ],
     },
   ]
 })
+
+const indexChildren = computed(() => {
+  const root = metricsConfig.value.index_roots_page_id ?? 1
+  const items = (indexList.value || []).map((idx) => ({
+    icon: '▪',
+    label: idx.name,
+    badge: `Root: ${idx.root ?? root}`,
+    sql: idx.sql || 'show indexes;',
+  }))
+  if (!items.length) {
+    items.push({ icon: '▪', label: 'show indexes', badge: `Root: ${root}`, sql: 'show indexes;' })
+  }
+  return items
+})
+
+const COL_TYPE_HINT = {
+  id: 'INT',
+  age: 'INT',
+  count: 'INT',
+  num: 'INT',
+  payload: 'INT',
+  balance: 'INT',
+  name: 'CHAR',
+  title: 'CHAR',
+}
+
+function columnHeader(col) {
+  const key = String(col).toLowerCase()
+  const t = COL_TYPE_HINT[key]
+  return t ? `${col} (${t})` : col
+}
 
 function isNumericColumn(col) {
   const cols = lastResult.value.columns || []
@@ -229,6 +299,30 @@ const tableRows = computed(() => {
   })
 })
 
+async function loadIndexes() {
+  if (!currentDb.value || !healthOk.value) {
+    indexList.value = []
+    return
+  }
+  try {
+    const res = await executeSql('show indexes;', currentDb.value)
+    const cols = (res.columns || []).map((c) => String(c).toLowerCase())
+    const nameCol = cols.findIndex((c) => /index/.test(c))
+    const tableCol = cols.findIndex((c) => /table/.test(c))
+    indexList.value = (res.rows || []).map((row) => {
+      const name = row[nameCol >= 0 ? nameCol : 0] || 'index'
+      const table = tableCol >= 0 ? row[tableCol] : ''
+      return {
+        name: String(name),
+        root: metricsConfig.value.index_roots_page_id ?? 1,
+        sql: table ? `dump btree ${table};` : 'show indexes;',
+      }
+    })
+  } catch {
+    indexList.value = []
+  }
+}
+
 async function loadCatalog() {
   catalogLoading.value = true
   try {
@@ -239,6 +333,7 @@ async function loadCatalog() {
     } else if (currentDb.value && names.length && !names.includes(currentDb.value)) {
       currentDb.value = names[0]
     }
+    await loadIndexes()
   } catch (e) {
     ElMessage.warning('无法加载目录: ' + e.message)
   } finally {
@@ -379,6 +474,7 @@ async function onExecfile(uploadFile) {
 }
 
 onMounted(async () => {
+  applyUiTheme(uiTheme.value)
   try {
     const h = await health()
     healthOk.value = h.bin_exists
@@ -405,7 +501,7 @@ onMounted(async () => {
   justify-content: space-between;
   padding: 14px 20px;
   background: var(--bg-panel);
-  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.8);
+  box-shadow: var(--shadow-bar);
 }
 .brand {
   display: flex;
@@ -443,7 +539,7 @@ onMounted(async () => {
   border-radius: var(--radius);
   padding: 14px 16px;
   overflow: auto;
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-panel);
 }
 .left-panel {
   grid-row: 1 / 3;
@@ -467,6 +563,33 @@ onMounted(async () => {
   color: var(--text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.06em;
+}
+.panel-sub {
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  margin-left: 6px;
+}
+.editor-panel {
+  min-height: 0;
+}
+.editor-grow {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.msg-box.msg-error {
+  background: var(--danger-bg);
+  border: 1px solid rgba(248, 113, 113, 0.25);
+}
+.msg-box.msg-error pre {
+  color: var(--danger-deep);
+}
+.engine-desc {
+  margin-top: 12px;
 }
 .catalog-title {
   display: flex;
@@ -543,7 +666,7 @@ onMounted(async () => {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #0f172a;
+  background: var(--bg-inset);
 }
 .clock-sector.active {
   background: var(--accent);

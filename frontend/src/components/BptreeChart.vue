@@ -27,27 +27,26 @@ function toEchartsNode(node) {
   if (!node || node.empty) return { name: '(empty)' }
   const isLeaf = node.type === 'leaf'
   const keysStr = formatKeys(node.keys)
-  const title = isLeaf ? 'Leaf Page' : 'Internal Page'
-  const name = `${title} · #${node.page_id}\n${keysStr || `entries: ${node.size}`}`
-
+  const kind = isLeaf ? 'Leaf' : 'Internal'
+  const name = `${kind} · Page ${node.page_id}\n${keysStr || `entries: ${node.size}`}`
   const children = (node.children || []).map((c) => toEchartsNode(c)).filter(Boolean)
 
   return {
     name,
     symbol: 'roundRect',
-    symbolSize: isLeaf ? [100, 44] : [110, 48],
+    symbolSize: isLeaf ? [118, 52] : [128, 56],
     itemStyle: {
       color: isLeaf ? '#134e4a' : '#1e3a5f',
       borderColor: isLeaf ? '#06b6d4' : '#3b82f6',
       borderWidth: 2,
-      shadowBlur: 8,
-      shadowColor: isLeaf ? 'rgba(6, 182, 212, 0.25)' : 'rgba(59, 130, 246, 0.25)',
+      shadowBlur: 10,
+      shadowColor: isLeaf ? 'rgba(6, 182, 212, 0.3)' : 'rgba(59, 130, 246, 0.3)',
     },
     label: {
       color: '#f1f5f9',
       fontSize: 11,
       fontFamily: 'JetBrains Mono, Consolas, monospace',
-      lineHeight: 16,
+      lineHeight: 17,
     },
     ...(children.length ? { children } : {}),
   }
@@ -61,28 +60,29 @@ const option = computed(() => {
     backgroundColor: 'transparent',
     tooltip: {
       trigger: 'item',
-      backgroundColor: '#1e293b',
+      backgroundColor: 'transparent',
       borderColor: '#3b82f6',
-      textStyle: { color: '#f1f5f9', fontSize: 12 },
+      borderWidth: 1,
+      textStyle: { color: '#f1f5f9', fontSize: 12, fontFamily: 'JetBrains Mono, monospace' },
     },
     series: [
       {
         type: 'tree',
         data: [root],
-        top: '4%',
-        left: '8%',
-        bottom: '4%',
-        right: '12%',
+        top: '6%',
+        left: '6%',
+        bottom: '6%',
+        right: '10%',
         orient: 'LR',
         edgeShape: 'polyline',
         edgeForkPosition: '63%',
-        initialTreeDepth: 4,
+        initialTreeDepth: 5,
         expandAndCollapse: true,
         symbol: 'roundRect',
         lineStyle: {
-          color: 'rgba(59, 130, 246, 0.45)',
-          width: 2,
-          curveness: 0.2,
+          color: 'rgba(59, 130, 246, 0.4)',
+          width: 1.5,
+          curveness: 0.15,
         },
         label: {
           position: 'inside',
@@ -92,8 +92,8 @@ const option = computed(() => {
         leaves: {
           label: { position: 'inside' },
         },
-        animationDuration: 450,
-        animationDurationUpdate: 350,
+        animationDuration: 500,
+        animationDurationUpdate: 380,
       },
     ],
   }
@@ -102,10 +102,10 @@ const option = computed(() => {
 
 <style scoped>
 .chart {
-  height: 300px;
+  height: 320px;
   width: 100%;
-  border-radius: var(--radius);
-  background: rgba(15, 23, 42, 0.5);
-  padding: 8px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-inset);
+  padding: 12px;
 }
 </style>

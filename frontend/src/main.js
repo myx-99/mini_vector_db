@@ -1,6 +1,7 @@
 import { createApp } from 'vue'
 import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
+/* dark/css-vars loaded only when html.dark — cream uses default EP light tokens */
 import 'element-plus/theme-chalk/dark/css-vars.css'
 import './styles/theme.css'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
