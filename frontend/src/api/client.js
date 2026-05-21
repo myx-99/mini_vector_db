@@ -25,6 +25,18 @@ export async function executeSql(sql, database) {
   return data
 }
 
+export async function explainSql(sql, database) {
+  const { data } = await api.post('/api/sql/explain', { sql, database })
+  return data
+}
+
+export async function getBtree(database, table, index) {
+  const { data } = await api.get('/api/index/btree', {
+    params: { database, table, index: index || undefined },
+  })
+  return data
+}
+
 export async function execfileSql(file, database) {
   const form = new FormData()
   form.append('file', file)

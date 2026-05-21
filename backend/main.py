@@ -105,3 +105,19 @@ def restart_bridge():
     bridge.stop()
     bridge.start()
     return {"ok": True}
+
+
+@app.post("/api/sql/explain")
+def explain_sql(req: SqlRequest):
+    try:
+        return bridge.explain(req.sql, database=req.database)
+    except FileNotFoundError as e:
+        raise HTTPException(503, str(e)) from e
+
+
+@app.get("/api/index/btree")
+def get_btree(database: str, table: str, index: Optional[str] = None):
+    try:
+        return bridge.dump_btree(table, index=index, database=database)
+    except FileNotFoundError as e:
+        raise HTTPException(503, str(e)) from e

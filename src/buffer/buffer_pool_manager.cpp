@@ -1,5 +1,6 @@
 #include "buffer/buffer_pool_manager.h"
 
+#include "common/query_stats.h"
 #include "glog/logging.h"
 #include "page/bitmap_page.h"
 
@@ -26,11 +27,13 @@ Page *BufferPoolManager::FetchPage(page_id_t page_id) {
   std::scoped_lock<std::recursive_mutex> lock(latch_);
   auto iter = page_table_.find(page_id);
   if (iter != page_table_.end()) {
+    QueryStats::RecordFetch(true);
     frame_id_t frame_id = iter->second;
     pages_[frame_id].pin_count_++;
     replacer_->Pin(frame_id);
     return &pages_[frame_id];
   }
+  QueryStats::RecordFetch(false);
 
   frame_id_t frame_id;
   if (!free_list_.empty()) {

@@ -12,7 +12,9 @@
 #include <fstream>
 
 #include "common/minisql_runtime.h"
+#include "common/query_stats.h"
 #include "common/result_writer.h"
+#include "index/b_plus_tree_index.h"
 #include "record/column.h"
 #include "recovery/log_rec.h"
 
@@ -153,12 +155,27 @@ dberr_t ExecuteEngine::Execute(pSyntaxNode ast) {
     default:
       break;
   }
-  // Plan the query.
+  QueryStats::Reset();
   Planner planner(context.get());
   std::vector<Row> result_set{};
   try {
     planner.PlanQuery(ast);
-    // Execute the query.
+    if (g_explain_only) {
+      const char *plan_name = "Other";
+      if (planner.plan_->GetType() == PlanType::IndexScan) plan_name = "IndexScan";
+      else if (planner.plan_->GetType() == PlanType::SeqScan) plan_name = "SeqScan";
+      size_t bpm_used = 0;
+      if (context != nullptr) bpm_used = context->GetBufferPoolManager()->GetUsedFrameCount();
+      std::cout << "+------------------+\n| EXPLAIN PLAN     |\n+------------------+\n| " << plan_name
+                << " |\n+------------------+\n";
+      if (g_minisql_batch_mode) {
+        std::cout << "@@MINISQL plan=" << plan_name << " ms=0 rows=0 lsn=" << LogRec::next_lsn_ << " fetch=0 hit=0"
+                  << " bpm_used=" << bpm_used << " explain=1@@\n";
+      }
+      g_explain_only = false;
+      if (ast->type_ == kNodeSelect) delete planner.plan_->OutputSchema();
+      return DB_SUCCESS;
+    }
     ExecutePlan(planner.plan_, &result_set, GetCurrentTxn(), context.get());
   } catch (const exception &ex) {
     std::cout << "Error Encountered in Planner: " << ex.what() << std::endl;
@@ -215,8 +232,11 @@ dberr_t ExecuteEngine::Execute(pSyntaxNode ast) {
   if (g_minisql_batch_mode && (planner.plan_->GetType() == PlanType::SeqScan || planner.plan_->GetType() == PlanType::IndexScan)) {
     const char *plan_name = planner.plan_->GetType() == PlanType::IndexScan ? "IndexScan" : "SeqScan";
     lsn_t lsn = LogRec::next_lsn_;
+    size_t bpm_used = 0;
+    if (context != nullptr) bpm_used = context->GetBufferPoolManager()->GetUsedFrameCount();
     std::cout << "@@MINISQL plan=" << plan_name << " ms=" << static_cast<int>(duration_time) << " rows="
-              << result_set.size() << " lsn=" << lsn << "@@\n";
+              << result_set.size() << " lsn=" << lsn << " fetch=" << QueryStats::fetch_count
+              << " hit=" << QueryStats::hit_count << " bpm_used=" << bpm_used << " explain=0@@\n";
   }
   // todo:: use shared_ptr for schema
   if (ast->type_ == kNodeSelect) delete planner.plan_->OutputSchema();
@@ -709,6 +729,34 @@ dberr_t ExecuteEngine::ExecuteExecfile(pSyntaxNode ast, ExecuteContext *context)
     cmd.clear();
   }
   cout << "Execute file \"" << file_path << "\" success!" << endl;
+  return DB_SUCCESS;
+}
+
+dberr_t ExecuteEngine::ExecuteDumpBTree(const std::string &table_name, const std::string &index_name) {
+  if (current_db_.empty() || dbs_.find(current_db_) == dbs_.end()) {
+    std::cout << "No database selected" << std::endl;
+    return DB_FAILED;
+  }
+  std::vector<IndexInfo *> indexes;
+  if (dbs_[current_db_]->catalog_mgr_->GetTableIndexes(table_name, indexes) != DB_SUCCESS || indexes.empty()) {
+    std::cout << "No index on table " << table_name << std::endl;
+    return DB_FAILED;
+  }
+  IndexInfo *target = indexes[0];
+  for (auto *idx : indexes) {
+    if (!index_name.empty() && idx->GetIndexName() == index_name) {
+      target = idx;
+      break;
+    }
+  }
+  auto *bptree_index = dynamic_cast<BPlusTreeIndex *>(target->GetIndex());
+  if (bptree_index == nullptr) {
+    std::cout << "Not a bptree index" << std::endl;
+    return DB_FAILED;
+  }
+  std::cout << "@@BTREE_JSON";
+  bptree_index->DumpTreeJson(std::cout);
+  std::cout << "@@" << std::endl;
   return DB_SUCCESS;
 }
 

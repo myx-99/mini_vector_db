@@ -3,8 +3,10 @@ import re
 from typing import Any, Dict, List, Optional
 
 METRICS_RE = re.compile(
-    r"@@MINISQL\s+plan=(\w+)\s+ms=(\d+)\s+rows=(\d+)\s+lsn=(\d+)\s*@@"
+    r"@@MINISQL\s+plan=(\w+)\s+ms=(\d+)\s+rows=(\d+)\s+lsn=(\d+)"
+    r"(?:\s+fetch=(\d+)\s+hit=(\d+)\s+bpm_used=(\d+)\s+explain=(\d+))?\s*@@"
 )
+BTREE_JSON_RE = re.compile(r"@@BTREE_JSON(.+?)@@", re.DOTALL)
 INFO_RE = re.compile(r"^\[INFO\].*$", re.MULTILINE)
 
 
@@ -12,12 +14,29 @@ def parse_metrics(text: str) -> Optional[Dict[str, Any]]:
     m = METRICS_RE.search(text)
     if not m:
         return None
-    return {
+    out = {
         "plan": m.group(1),
         "elapsed_ms": int(m.group(2)),
         "rows": int(m.group(3)),
         "lsn": int(m.group(4)),
     }
+    if m.group(5) is not None:
+        out["fetch"] = int(m.group(5))
+        out["hit"] = int(m.group(6))
+        out["bpm_used"] = int(m.group(7))
+        out["explain"] = int(m.group(8)) == 1
+    return out
+
+
+def parse_btree_json(text: str):
+    m = BTREE_JSON_RE.search(text)
+    if not m:
+        return None
+    import json
+    try:
+        return json.loads(m.group(1))
+    except json.JSONDecodeError:
+        return None
 
 
 def strip_noise(text: str) -> str:

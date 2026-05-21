@@ -1,6 +1,8 @@
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <iostream>
+#include <sstream>
 #include <string>
 
 #include "common/minisql_runtime.h"
@@ -31,11 +33,53 @@ static void Trim(std::string &s) {
   if (i > 0) s.erase(0, i);
 }
 
+static bool StartsWithCI(const std::string &s, const char *prefix) {
+  size_t n = strlen(prefix);
+  if (s.size() < n) return false;
+  for (size_t i = 0; i < n; i++) {
+    if (std::tolower(static_cast<unsigned char>(s[i])) != std::tolower(static_cast<unsigned char>(prefix[i]))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static bool HandleSpecialCommand(ExecuteEngine &engine, std::string &sql) {
+  Trim(sql);
+  if (sql.empty()) return false;
+  if (StartsWithCI(sql, "dump btree ")) {
+    std::string args = sql.substr(11);
+    if (!args.empty() && args.back() == ';') args.pop_back();
+    std::istringstream iss(args);
+    std::string table, index;
+    iss >> table >> index;
+    if (table.empty()) {
+      std::cout << "Usage: dump btree <table> [index];" << std::endl;
+      return true;
+    }
+    engine.ExecuteDumpBTree(table, index);
+    return true;
+  }
+  return false;
+}
+
 static dberr_t RunOneSql(ExecuteEngine &engine, const std::string &sql_in, TreeFileManagers *syntax_tree_file_mgr,
                          uint32_t *syntax_tree_id) {
   std::string sql = sql_in;
   Trim(sql);
   if (sql.empty()) return DB_SUCCESS;
+
+  g_explain_only = false;
+  if (StartsWithCI(sql, "explain ")) {
+    g_explain_only = true;
+    sql = sql.substr(8);
+    Trim(sql);
+  }
+
+  if (HandleSpecialCommand(engine, sql)) {
+    return DB_SUCCESS;
+  }
+
   if (sql.back() != ';') sql.push_back(';');
 
   YY_BUFFER_STATE bp = yy_scan_string(sql.c_str());

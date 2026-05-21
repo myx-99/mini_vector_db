@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from backend.parsers.table_output import parse_table_output
+from backend.parsers.table_output import parse_btree_json, parse_table_output
 
 
 class MinisqlBridge:
@@ -76,8 +76,25 @@ class MinisqlBridge:
                 "replacer": "CLOCK",
                 "exclusive_tablespace": True,
                 "index_roots_page_id": 1,
+                "fetch": metrics.get("fetch"),
+                "hit": metrics.get("hit"),
+                "bpm_used": metrics.get("bpm_used"),
+                "explain": metrics.get("explain", False),
             },
         }
+
+    def dump_btree(self, table: str, index: Optional[str] = None, database: Optional[str] = None) -> Dict[str, Any]:
+        sql = f"dump btree {table} {index};" if index else f"dump btree {table};"
+        result = self.execute(sql, database=database)
+        tree = parse_btree_json(result.get("raw_stdout", ""))
+        result["btree"] = tree
+        return result
+
+    def explain(self, sql: str, database: Optional[str] = None) -> Dict[str, Any]:
+        inner = sql.strip()
+        if inner.lower().startswith("explain "):
+            inner = inner[8:].strip()
+        return self.execute(f"explain {inner}", database=database)
 
     def execute_file(self, path: Path, database: Optional[str] = None) -> Dict[str, Any]:
         return self.execute(f'execfile "{path.as_posix()}";', database=database)

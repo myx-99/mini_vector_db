@@ -1,6 +1,8 @@
 #ifndef MINISQL_B_PLUS_TREE_INDEX_H
 #define MINISQL_B_PLUS_TREE_INDEX_H
 
+#include <iostream>
+
 #include "index/b_plus_tree.h"
 #include "index/generic_key.h"
 #include "index/index.h"
@@ -22,6 +24,8 @@ class BPlusTreeIndex : public Index {
   IndexIterator GetBeginIterator(GenericKey *key);
 
   IndexIterator GetEndIterator();
+
+  void DumpTreeJson(std::ostream &out) const { container_.DumpTreeJson(out); }
 
  protected:
   // comparator for key

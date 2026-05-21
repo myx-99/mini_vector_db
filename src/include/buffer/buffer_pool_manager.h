@@ -32,6 +32,10 @@ class BufferPoolManager {
 
   bool CheckAllUnpinned();
 
+  size_t GetPoolSize() const { return pool_size_; }
+
+  size_t GetUsedFrameCount() const { return page_table_.size(); }
+
  private:
   /**
    * Allocate new page (operations like create index/table) For now just keep an increasing counter

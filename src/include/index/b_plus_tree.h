@@ -1,6 +1,7 @@
 #ifndef MINISQL_B_PLUS_TREE_H
 #define MINISQL_B_PLUS_TREE_H
 
+#include <iostream>
 #include <queue>
 #include <string>
 #include <vector>
@@ -67,7 +68,12 @@ class BPlusTree {
     out << "}" << std::endl;
   }
 
+  /** Export B+ tree structure as JSON for web visualization. */
+  void DumpTreeJson(std::ostream &out) const;
+
  private:
+  void DumpPageJson(page_id_t page_id, std::ostream &out) const;
+
   void StartNewTree(GenericKey *key, const RowId &value);
 
   bool InsertIntoLeaf(GenericKey *key, const RowId &value, Txn *transaction = nullptr);

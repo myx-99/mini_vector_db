@@ -733,6 +733,49 @@ void BPlusTree::ToString(BPlusTreePage *page, BufferPoolManager *bpm) const {
   }
 }
 
+void BPlusTree::DumpPageJson(page_id_t page_id, std::ostream &out) const {
+  if (page_id == INVALID_PAGE_ID || IsEmpty()) {
+    out << "null";
+    return;
+  }
+  Page *page = buffer_pool_manager_->FetchPage(page_id);
+  auto *node = reinterpret_cast<BPlusTreePage *>(page->GetData());
+  out << "{\"page_id\":" << page_id;
+  if (node->IsLeafPage()) {
+    auto *leaf = reinterpret_cast<LeafPage *>(node);
+    out << ",\"type\":\"leaf\",\"size\":" << leaf->GetSize() << ",\"keys\":[";
+    for (int i = 0; i < leaf->GetSize(); i++) {
+      if (i > 0) out << ",";
+      out << "\"k" << i << "\"";
+    }
+    out << "],\"children\":[]}";
+  } else {
+    auto *internal = reinterpret_cast<InternalPage *>(node);
+    out << ",\"type\":\"internal\",\"size\":" << internal->GetSize() << ",\"keys\":[";
+    for (int i = 0; i < internal->GetSize(); i++) {
+      if (i > 0) out << ",";
+      out << "\"k" << i << "\"";
+    }
+    out << "],\"children\":[";
+    for (int i = 0; i < internal->GetSize(); i++) {
+      if (i > 0) out << ",";
+      DumpPageJson(internal->ValueAt(i), out);
+    }
+    out << "]}";
+  }
+  buffer_pool_manager_->UnpinPage(page_id, false);
+}
+
+void BPlusTree::DumpTreeJson(std::ostream &out) const {
+  if (IsEmpty()) {
+    out << "{\"empty\":true}";
+    return;
+  }
+  out << "{\"root\":";
+  DumpPageJson(root_page_id_, out);
+  out << ",\"separated_internal\":true}";
+}
+
 bool BPlusTree::Check() {
   bool all_unpinned = buffer_pool_manager_->CheckAllUnpinned();
   if (!all_unpinned) {

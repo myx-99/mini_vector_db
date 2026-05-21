@@ -33,7 +33,11 @@
           <div class="panel-subtitle">缓冲池 BPM</div>
           <div class="bpm-row">策略: <b>{{ metricsConfig.replacer || 'CLOCK' }}</b></div>
           <el-progress :percentage="bpmUsage" :stroke-width="14" />
-          <div class="bpm-hint">池容量 {{ metricsConfig.buffer_pool_size || 20480 }} 帧 · 页 {{ metricsConfig.page_size || 4096 }}B</div>
+          <div class="bpm-hint">
+            池容量 {{ metricsConfig.buffer_pool_size || 20480 }} 帧 ·
+            占用 {{ lastResult.metrics?.bpm_used ?? '-' }} 帧 ·
+            Fetch/Hit {{ lastResult.metrics?.fetch ?? 0 }}/{{ lastResult.metrics?.hit ?? 0 }}
+          </div>
           <div class="clock-disk" title="CLOCK 扫描指针示意">
             <div
               v-for="i in 10"
@@ -47,17 +51,11 @@
 
       <!-- 右上 SQL -->
       <section class="panel editor-panel">
-        <div class="panel-title">SQL 编辑器</div>
-        <el-input
-          v-model="sqlText"
-          type="textarea"
-          :rows="10"
-          placeholder="SELECT name, age FROM users WHERE age > 20;"
-          class="sql-editor"
-        />
+        <div class="panel-title">SQL 编辑器 (Monaco)</div>
+        <MonacoSqlEditor v-model="sqlText" />
         <div class="toolbar">
           <el-button type="primary" :icon="VideoPlay" :loading="running" @click="runSql">运行</el-button>
-          <el-button :icon="Document" @click="runExplainHint">执行计划提示</el-button>
+          <el-button :icon="Document" :loading="running" @click="runExplain">EXPLAIN</el-button>
           <el-upload :show-file-list="false" :auto-upload="false" accept=".sql,.txt" @change="onExecfile">
             <el-button :icon="FolderOpened">execfile</el-button>
           </el-upload>
@@ -93,18 +91,24 @@
               <el-descriptions-item label="独占表空间">是 (.heap)</el-descriptions-item>
               <el-descriptions-item label="索引根页">逻辑页 {{ metricsConfig.index_roots_page_id }}</el-descriptions-item>
               <el-descriptions-item label="内页布局">keys/children 分离</el-descriptions-item>
+              <el-descriptions-item label="Buffer Fetch">{{ lastResult.metrics?.fetch ?? '-' }}</el-descriptions-item>
+              <el-descriptions-item label="Buffer Hit">{{ lastResult.metrics?.hit ?? '-' }}</el-descriptions-item>
+              <el-descriptions-item label="BPM 占用帧">{{ lastResult.metrics?.bpm_used ?? '-' }}</el-descriptions-item>
+              <el-descriptions-item label="EXPLAIN 模式">{{ lastResult.metrics?.explain ? '是' : '否' }}</el-descriptions-item>
             </el-descriptions>
             <div v-if="compareNote" class="compare-box">
               <el-alert :title="compareNote" type="success" show-icon :closable="false" />
             </div>
           </el-tab-pane>
 
-          <el-tab-pane label="B+ 树 / 说明" name="bptree">
-            <el-alert type="info" :closable="false" title="B+ 树可视化">
-              <p>索引根登记在 <b>IndexRootsPage（逻辑页 1）</b>；内页采用分离布局（MINISQL_SEPARATED_INTERNAL_PAGE）。</p>
-              <p>对比演示：对同一张表先 <code>SELECT</code>（SeqScan），再 <code>CREATE INDEX</code> 后查询（IndexScan），在「数据表格」页签查看耗时差异。</p>
-            </el-alert>
-            <pre class="raw-out">{{ lastResult.raw_stdout?.slice(0, 2000) }}</pre>
+          <el-tab-pane label="B+ 树可视化" name="bptree">
+            <div class="btree-toolbar">
+              <el-input v-model="btreeTable" placeholder="表名 users" size="small" style="width:120px" />
+              <el-input v-model="btreeIndex" placeholder="索引名(可选)" size="small" style="width:140px" />
+              <el-button size="small" type="primary" :loading="btreeLoading" @click="loadBtree">加载 B+ 树</el-button>
+            </div>
+            <BptreeChart :btree="btreeData" />
+            <p class="btree-hint">内页 keys/children 分离布局 · 根页逻辑页 1 · 命令 <code>dump btree &lt;table&gt; [index];</code></p>
           </el-tab-pane>
         </el-tabs>
       </section>
@@ -116,7 +120,9 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Document, FolderOpened, Monitor, VideoPlay } from '@element-plus/icons-vue'
-import { executeSql, execfileSql, getCatalog, getMetricsConfig, health } from './api/client.js'
+import MonacoSqlEditor from './components/MonacoSqlEditor.vue'
+import BptreeChart from './components/BptreeChart.vue'
+import { executeSql, explainSql, execfileSql, getBtree, getCatalog, getMetricsConfig, health } from './api/client.js'
 
 const catalog = ref({ databases: [] })
 const currentDb = ref('')
@@ -130,10 +136,16 @@ const compareNote = ref('')
 const clockHand = ref(0)
 const seqTime = ref(null)
 const idxTime = ref(null)
+const btreeTable = ref('users')
+const btreeIndex = ref('')
+const btreeData = ref(null)
+const btreeLoading = ref(false)
 
 const bpmUsage = computed(() => {
-  const base = (lastResult.value.metrics?.rows || 0) % 100
-  return Math.min(95, 20 + base * 7)
+  const pool = metricsConfig.value.buffer_pool_size || 20480
+  const used = lastResult.value.metrics?.bpm_used
+  if (used != null && pool > 0) return Math.min(99, Math.round((used / pool) * 100))
+  return 15
 })
 
 const treeData = computed(() => {
@@ -188,9 +200,37 @@ function insertSample() {
   sqlText.value = `select * from users where age > 20;`
 }
 
-function runExplainHint() {
-  ElMessage.info('执行 SELECT 后查看耗时横幅：IndexScan（索引） vs SeqScan（全表）')
-  resultTab.value = 'metrics'
+async function runExplain() {
+  if (!sqlText.value.trim()) return
+  running.value = true
+  try {
+    lastResult.value = await explainSql(sqlText.value, currentDb.value || null)
+    resultTab.value = 'metrics'
+    ElMessage.success(`EXPLAIN · ${lastResult.value.plan || 'OK'}`)
+  } catch (e) {
+    ElMessage.error(e.response?.data?.detail || e.message)
+  } finally {
+    running.value = false
+  }
+}
+
+async function loadBtree() {
+  if (!currentDb.value || !btreeTable.value) {
+    ElMessage.warning('请选择数据库并填写表名')
+    return
+  }
+  btreeLoading.value = true
+  try {
+    const res = await getBtree(currentDb.value, btreeTable.value, btreeIndex.value || undefined)
+    btreeData.value = res.btree
+    resultTab.value = 'bptree'
+    if (!res.btree) ElMessage.warning('未解析到 B+ 树 JSON，请先 CREATE INDEX')
+    else ElMessage.success('B+ 树已加载')
+  } catch (e) {
+    ElMessage.error(e.response?.data?.detail || e.message)
+  } finally {
+    btreeLoading.value = false
+  }
 }
 
 async function runSql() {
@@ -284,4 +324,6 @@ body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: #0
 .msg-box pre { white-space: pre-wrap; font-size: 12px; color: #8b949e; }
 .raw-out { font-size: 11px; color: #8b949e; max-height: 240px; overflow: auto; }
 .compare-box { margin-top: 12px; }
+.btree-toolbar { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.btree-hint { font-size: 11px; color: #8b949e; margin-top: 8px; }
 </style>

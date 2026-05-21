@@ -40,6 +40,9 @@ class ExecuteEngine {
 
   void ExecuteInformation(dberr_t result);
 
+  /** dump btree <table> [index]; — exports @@BTREE_JSON...@@ */
+  dberr_t ExecuteDumpBTree(const std::string &table_name, const std::string &index_name = "");
+
  private:
   static std::unique_ptr<AbstractExecutor> CreateExecutor(ExecuteContext *exec_ctx, const AbstractPlanNodeRef &plan);
 
