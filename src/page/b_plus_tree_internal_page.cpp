@@ -168,12 +168,11 @@ int InternalPage::InsertNodeAfter(const page_id_t &old_value, GenericKey *new_ke
     return GetSize();
   }
   for (int i = GetSize() - 1; i > index; i--) {
-    {
-      page_id_t temp = ValueAt(i) ;
-      GenericKey * key = KeyAt(i);
-      SetKeyAt(i+1,key);
-      SetValueAt(i+1,temp);
-    }
+    page_id_t temp = ValueAt(i);
+    GenericKey *key = KeyAt(i);
+    SetKeyAt(i + 1, key);
+    SetValueAt(i + 1, temp);
+  }
   SetKeyAt(index + 1, new_key);
   SetValueAt(index + 1, new_value);
   IncreaseSize(1);
