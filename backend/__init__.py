@@ -1,1 +1,1 @@
-# MiniSQL backend package
+# Mini Vector DB backend package

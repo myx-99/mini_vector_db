@@ -1,7 +1,7 @@
 """
-MiniSQL Web API — run on Ubuntu VM inside project root:
+Mini Vector DB Web API — run on Ubuntu VM inside project root:
   pip install -r backend/requirements.txt
-  export MINISQL_BIN=~/minisql/build/bin/main
+  export VDB_BIN=~/mini_vector_db/build/bin/main
   uvicorn backend.main:app --host 0.0.0.0 --port 8000
 """
 import os
@@ -15,12 +15,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from backend.catalog_scan import scan_catalog
-from backend.minisql_bridge import bridge
+from backend.vector_db_bridge import bridge
 
 ROOT = Path(__file__).resolve().parent.parent
 DATABASES_DIR = ROOT / "databases"
 
-app = FastAPI(title="MiniSQL Console API", version="1.0.0")
+app = FastAPI(title="Mini Vector DB Console API", version="1.0.0")
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -55,7 +56,7 @@ def health():
     bin_path = str(bridge.bin)
     return {
         "ok": True,
-        "minisql_bin": bin_path,
+        "vdb_bin": bin_path,
         "bin_exists": Path(bin_path).exists(),
         "workdir": str(bridge.workdir),
     }
@@ -128,3 +129,112 @@ def get_btree(database: str, table: str, index: Optional[str] = None):
         return bridge.dump_btree(table, index=index, database=database)
     except FileNotFoundError as e:
         raise HTTPException(503, str(e)) from e
+
+# ========== Vector Search API ==========
+
+from backend.embedding_client import embedding_client
+from backend.vector_preprocessor import encode_vector_floats
+
+class EmbedRequest(BaseModel):
+    texts: list[str]
+    provider: Optional[str] = None
+    model: Optional[str] = None
+
+class EmbedResponse(BaseModel):
+    embeddings: list[list[float]]
+    dim: int
+    model: str
+
+@app.post("/api/vector/embed", response_model=EmbedResponse)
+def vector_embed(req: EmbedRequest):
+    try:
+        results = embedding_client.embed(req.texts)
+        dim = len(results[0]) if results else 0
+        return EmbedResponse(embeddings=results, dim=dim, model=embedding_client.model)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class VectorInsertRequest(BaseModel):
+    database: str
+    table: str
+    rows: list[dict]
+    text_column: str = "content"
+    vector_column: str = "embedding"
+
+@app.post("/api/vector/insert")
+def vector_insert(req: VectorInsertRequest):
+    try:
+        texts = [row[req.text_column] for row in req.rows]
+        embeddings = embedding_client.embed(texts)
+        for row, emb in zip(req.rows, embeddings):
+            cols = []
+            vals = []
+            for k, v in row.items():
+                cols.append(k)
+                if k == req.vector_column:
+                    data, _ = encode_vector_floats(emb)
+                    vals.append(str(data))
+                elif isinstance(v, str):
+                    vals.append(f"\'{v}\'")
+                else:
+                    vals.append(str(v))
+            sql = f"use {req.database}; insert into {req.table} ({', '.join(cols)}) values ({', '.join(vals)});"
+            result = bridge.execute(sql, database=req.database)
+            if result.get("error"):
+                raise HTTPException(status_code=400, detail=result["error"])
+        return {"ok": True, "inserted": len(req.rows)}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class VectorSearchRequest(BaseModel):
+    database: str
+    table: str
+    text: str
+    vector_column: str = "embedding"
+    limit: int = 10
+    ef_search: int = 50
+
+@app.post("/api/vector/search")
+def vector_search(req: VectorSearchRequest):
+    try:
+        query_emb = embedding_client.embed_single(req.text)
+        if not query_emb:
+            raise HTTPException(status_code=500, detail="Failed to generate embedding")
+        encoded, dim = encode_vector_floats(query_emb)
+        cols = "*"
+        sql = f"use {req.database}; select {cols} from {req.table};"
+        result = bridge.execute(sql, database=req.database)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class CreateVectorTableRequest(BaseModel):
+    database: str
+    table: str
+    columns: list[dict]
+
+@app.post("/api/vector/create-table")
+def vector_create_table(req: CreateVectorTableRequest):
+    try:
+        col_defs = []
+        for col in req.columns:
+            name = col["name"]
+            col_type = col.get("type", "int").lower()
+            if col_type == "vector":
+                dim = col.get("dim", 128)
+                char_len = 4 + dim * 4
+                col_defs.append(f"{name} char({char_len})")
+            elif col_type == "char":
+                length = col.get("length", 32)
+                col_defs.append(f"{name} char({length})")
+            else:
+                col_defs.append(f"{name} {col_type}")
+        sql = f"use {req.database}; create table {req.table} ({', '.join(col_defs)});"
+        result = bridge.execute(sql, database=req.database)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+

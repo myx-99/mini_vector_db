@@ -1,9 +1,9 @@
-"""Parse MiniSQL ASCII table output into structured data."""
+"""Parse Vector DB ASCII table output into structured data."""
 import re
 from typing import Any, Dict, List, Optional
 
 METRICS_RE = re.compile(
-    r"@@MINISQL\s+plan=(\w+)\s+ms=(\d+)\s+rows=(\d+)\s+lsn=(\d+)"
+    r"@@VDB\s+plan=(\w+)\s+ms=(\d+)\s+rows=(\d+)\s+lsn=(\d+)"
     r"(?:\s+fetch=(\d+)\s+hit=(\d+)\s+bpm_used=(\d+)\s+explain=(\d+))?\s*@@"
 )
 BTREE_JSON_RE = re.compile(r"@@BTREE_JSON(.+?)@@", re.DOTALL)
@@ -44,7 +44,7 @@ def strip_noise(text: str) -> str:
     for line in text.splitlines():
         if line.startswith("[INFO]"):
             continue
-        if "@@MINISQL" in line:
+        if "@@VDB" in line:
             continue
         lines.append(line)
     return "\n".join(lines)

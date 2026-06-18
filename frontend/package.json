@@ -1,5 +1,5 @@
 {
-  "name": "minisql-console",
+  "name": "mini-vector-db-console",
   "version": "1.0.0",
   "private": true,
   "type": "module",

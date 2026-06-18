@@ -1,4 +1,4 @@
-# MiniSQL 前端控制台 — 今日完成指南
+# Mini Vector DB 前端控制台
 
 ## 架构
 

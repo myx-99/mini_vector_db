@@ -6,7 +6,7 @@ if (APPLE)
 endif()
 
 # Project info
-PROJECT(MiniSQL
+PROJECT(MiniVectorDB
         VERSION 2022.7
         DESCRIPTION "ZheJiang University 2022~2023 Spring-Summer Database System Project"
         LANGUAGES C CXX)

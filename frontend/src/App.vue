@@ -3,7 +3,7 @@
     <header class="top-bar">
       <div class="brand">
         <span class="brand-icon">🎲</span>
-        <span class="brand-text">MiniSQL Management Console</span>
+        <span class="brand-text">Mini Vector DB Console</span>
       </div>
       <div class="top-meta">
         <span class="meta-chip">CLOCK</span>
@@ -181,7 +181,7 @@ const resultTab = ref('table')
 const lastResult = ref({})
 const metricsConfig = ref({ replacer: 'CLOCK', buffer_pool_size: 20480 })
 const healthOk = ref(false)
-const uiTheme = ref(localStorage.getItem('minisql-ui-theme') || 'carbon')
+const uiTheme = ref(localStorage.getItem('vdb-ui-theme') || 'carbon')
 
 function applyUiTheme(name) {
   const root = document.documentElement
@@ -191,7 +191,7 @@ function applyUiTheme(name) {
   } else {
     root.classList.add('dark')
   }
-  localStorage.setItem('minisql-ui-theme', name)
+  localStorage.setItem('vdb-ui-theme', name)
 }
 
 function setUiTheme(name) {

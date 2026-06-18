@@ -2,6 +2,7 @@
 #define MINISQL_LOG_REC_H
 
 #include <memory>
+#include <string>
 #include <unordered_map>
 #include <utility>
 

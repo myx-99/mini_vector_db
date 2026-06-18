@@ -1,9 +1,43 @@
-bin/
+﻿
+# 虚拟环境
+.venv/
+
+# 构建产物
 build/
-dbfiles/
-datas/
+build_msys/build/
+*.exe
+*.dll
+*.obj
+
+# 本地数据库文件
+databases/
+disk_test.db
+
+# 便携工具
+cmake_portable/
+cmake_share/
+
+# 前端依赖
+frontend/node_modules/
+frontend/dist/
+
+# 实验报告（个人文档）
+MiniSQL实验报告.docx
+MiniSQL实验报告_*.pdf
+实验报告.md
+前端--实验报告.md
+MiniSQL实验报告.md
+
+# 临时文件
+syntax_tree_*.txt
+_test_write.txt
+tmp/
+
+# IDE
 .vscode/
 .idea/
-cmake-build-debug/
-cmake-build-release/
-minisql-master.zip
+.claude/
+
+# Python
+__pycache__/
+*.pyc
